@@ -41,7 +41,20 @@ Use `--unique-by "Supplier SKU"` with `--header-row N` to enforce a key across
 the participating rows of each returned workbook. The selected header must have
 a rule-covered cell in every governed row. Keys must be filled and are matched
 as exact stored text or numbers. A duplicate points to the first matching cell.
-Use `unique_by="Supplier SKU"` with either submission API for the same check.
+Use `unique_by="Supplier SKU"` with the submission APIs for the same check.
+
+For row-oriented imports, choose `--include-rows` with `--header-row N`:
+
+```sh
+moon run --target wasm cmd/main -- verify --header-row 1 --include-rows approved.xlsx Quote returned.xlsx
+```
+
+Passing reports contain a `rows` array, ordered by original Excel row number.
+Each item has `row` and `fields`, a JSON object keyed by bound header labels.
+A governed missing cell is `null`. A field with no rule on that row is omitted.
+Rejected or unreadable workbooks produce no rows. This mode is an alternative
+to `--include-values` and supports both empty-row skipping and row uniqueness.
+Use `inspect_rows(template, bytes)` from the library.
 
 ```sh
 moon run scripts/demo.mbtx wasm

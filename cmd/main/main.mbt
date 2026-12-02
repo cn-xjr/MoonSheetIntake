@@ -39,16 +39,23 @@ async fn read_template(
 }
 
 ///|
+priv enum ExportFormat {
+  Diagnostics
+  Cells
+  Rows
+}
+
+///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
   guard args.get(1) is Some(mode) &&
     (mode == "describe" || mode == "verify" || mode == "compare") else {
     fail(usage)
   }
   let mut offset = 2
   let mut header_row = None
-  let mut include_values = false
+  let mut export_format = Diagnostics
   let mut skip_empty_rows = false
   let mut unique_by = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
@@ -64,12 +71,13 @@ async fn run() -> Int32 {
         )
         offset += 2
       }
-      "--include-values" => {
-        guard mode == "verify" else {
-          fail("--include-values requires verify mode")
+      "--include-values" | "--include-rows" => {
+        guard mode == "verify" && export_format is Diagnostics else {
+          fail(
+            "Choose one of --include-values and --include-rows in verify mode",
+          )
         }
-        guard !include_values else { fail("Supply --include-values once") }
-        include_values = true
+        export_format = if option == "--include-rows" { Rows } else { Cells }
         offset += 1
       }
       "--skip-empty-rows" => {
@@ -95,6 +103,9 @@ async fn run() -> Int32 {
       _ => fail("Unknown option " + option + "\n" + usage)
     }
   }
+  if export_format is Rows && header_row is None {
+    fail("--include-rows requires --header-row N")
+  }
   let remaining = args.length() - offset
   if mode == "compare" {
     guard remaining == 3 else { fail(usage) }
@@ -119,27 +130,54 @@ async fn run() -> Int32 {
   for path in args[offset + 2:] {
     let report = try {
       let bytes = read_workbook(path)
-      let (findings, accepted) = if include_values {
-        match
-          @intake.inspect_submission(
-            template,
-            bytes[:],
-            skip_empty_rows~,
-            unique_by?,
-          ) {
-          Accepted(cells) => ([], Some(cells))
-          Rejected(findings) => (findings, None)
-        }
-      } else {
-        (
-          @intake.validate_submission(
-            template,
-            bytes[:],
-            skip_empty_rows~,
-            unique_by?,
-          ),
-          None,
-        )
+      let (findings, accepted) = match export_format {
+        Rows =>
+          match
+            @intake.inspect_rows(
+              template,
+              bytes[:],
+              skip_empty_rows~,
+              unique_by?,
+            ) {
+            AcceptedRows(rows) =>
+              (
+                [],
+                Some(
+                  ("rows", Json::array(rows.map(row => ToJson::to_json(row)))),
+                ),
+              )
+            RejectedRows(findings) => (findings, None)
+          }
+        Cells =>
+          match
+            @intake.inspect_submission(
+              template,
+              bytes[:],
+              skip_empty_rows~,
+              unique_by?,
+            ) {
+            Accepted(cells) =>
+              (
+                [],
+                Some(
+                  (
+                    "values",
+                    Json::array(cells.map(cell => ToJson::to_json(cell))),
+                  ),
+                ),
+              )
+            Rejected(findings) => (findings, None)
+          }
+        Diagnostics =>
+          (
+            @intake.validate_submission(
+              template,
+              bytes[:],
+              skip_empty_rows~,
+              unique_by?,
+            ),
+            None,
+          )
       }
       if !findings.is_empty() {
         exit_code = exit_code.max(1)
@@ -148,8 +186,8 @@ async fn run() -> Int32 {
         "file": Json::string(path),
         "findings": Json::array(findings.map(item => ToJson::to_json(item))),
       }
-      if accepted is Some(cells) {
-        fields["values"] = Json::array(cells.map(item => ToJson::to_json(item)))
+      if accepted is Some((name, value)) {
+        fields[name] = value
       }
       Json::object(fields)
     } catch {

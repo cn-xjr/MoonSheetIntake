@@ -12,6 +12,8 @@ pub fn compile_template(BytesView, String, header_row? : Int32) -> Template rais
 
 pub fn describe_template(Template) -> TemplateSummary
 
+pub fn inspect_rows(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> RowSubmission raise
+
 pub fn inspect_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> Submission raise
 
 pub fn validate_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> Array[Finding] raise
@@ -26,6 +28,12 @@ pub(all) suberror IntakeError {
 pub(all) struct AcceptedCell {
   cell : String
   value : AcceptedValue
+}
+
+#derive(@json.ToJson)
+pub(all) struct AcceptedRow {
+  row : Int32
+  fields : Map[String, AcceptedValue]
 }
 
 pub(all) enum AcceptedValue {
@@ -53,6 +61,11 @@ pub(all) struct HeaderSummary {
 pub(all) struct PolicyChange {
   cell : String
   code : String
+}
+
+pub(all) enum RowSubmission {
+  AcceptedRows(Array[AcceptedRow])
+  RejectedRows(Array[Finding])
 }
 
 #derive(@json.ToJson)

@@ -179,6 +179,16 @@ async fn main {
   assert_true(lines[2].contains("\"values\":"))
   assert_true(lines[2].contains("\"value\":\"EUR\""))
   assert_true(lines[2].contains("\"value\":19.95"))
+  let named = @shell.Cmd(moon, [
+    "run", "--target", target, "cmd/main", "--", "verify", "--include-rows", "--header-row",
+    "1", "--unique-by", "Supplier SKU", approved, "Quote", bad, good,
+  ]).output(timeout_ms=180000)
+  assert_eq(named.exit_code(), 1, msg=named.stderr())
+  let named_lines = named.stdout().trim().split("\n").to_array()
+  assert_eq(named_lines.length(), 2)
+  assert_false(named_lines[0].contains("\"rows\":"))
+  assert_true(named_lines[1].contains("\"row\":2"))
+  assert_true(named_lines[1].contains("\"Supplier SKU\":\"SKU-042\""))
   println("Demo files: " + directory)
   println(policy.stdout())
   println(exported.stdout())
