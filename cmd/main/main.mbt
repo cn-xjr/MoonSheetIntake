@@ -77,7 +77,7 @@ async fn run() -> Int32 {
   let mut header_row = None
   let mut export_format = Diagnostics
   let mut skip_empty_rows = false
-  let mut unique_by = None
+  let unique_by_columns : Array[String] = []
   let mut submission_dir = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
@@ -109,12 +109,10 @@ async fn run() -> Int32 {
         offset += 1
       }
       "--unique-by" => {
-        guard mode == "verify" &&
-          unique_by is None &&
-          args.get(offset + 1) is Some(label) else {
-          fail("Supply --unique-by HEADER once in verify mode")
+        guard mode == "verify" && args.get(offset + 1) is Some(label) else {
+          fail("Supply --unique-by HEADER in verify mode")
         }
-        unique_by = Some(label)
+        unique_by_columns.push(label)
         offset += 2
       }
       "--submission-dir" => {
@@ -190,7 +188,7 @@ async fn run() -> Int32 {
               template,
               bytes[:],
               skip_empty_rows~,
-              unique_by?,
+              unique_by_columns=unique_by_columns[:],
             ) {
             AcceptedRows(rows) =>
               (
@@ -207,7 +205,7 @@ async fn run() -> Int32 {
               template,
               bytes[:],
               skip_empty_rows~,
-              unique_by?,
+              unique_by_columns=unique_by_columns[:],
             ) {
             Accepted(cells) =>
               (
@@ -227,7 +225,7 @@ async fn run() -> Int32 {
               template,
               bytes[:],
               skip_empty_rows~,
-              unique_by?,
+              unique_by_columns=unique_by_columns[:],
             ),
             None,
           )

@@ -54,6 +54,10 @@ the participating rows of each returned workbook. The selected header must have
 a rule-covered cell in every governed row. Keys must be filled and are matched
 as exact stored text or numbers. A duplicate points to the first matching cell.
 Use `unique_by="Supplier SKU"` with the submission APIs for the same check.
+Repeat the CLI flag, for example `--unique-by Supplier --unique-by SKU`, to
+require the combination to be unique even when individual values repeat.
+Use `unique_by_columns=["Supplier", "SKU"]` in the library. Every key
+component must be filled. The first listed column identifies duplicate rows.
 
 For row-oriented imports, choose `--include-rows` with `--header-row N`:
 

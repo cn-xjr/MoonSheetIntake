@@ -22,11 +22,19 @@ pub fn inspect_rows(
   bytes : BytesView,
   skip_empty_rows~ : Bool = false,
   unique_by? : String,
+  unique_by_columns~ : ArrayView[String] = [],
 ) -> RowSubmission raise {
   guard !template.headers.is_empty() else {
     raise InvalidTemplate("Row export requires a bound header row")
   }
-  match inspect_submission(template, bytes, skip_empty_rows~, unique_by?) {
+  match
+    inspect_submission(
+      template,
+      bytes,
+      skip_empty_rows~,
+      unique_by?,
+      unique_by_columns~,
+    ) {
     Rejected(findings) => RejectedRows(findings)
     Accepted(cells) => {
       let labels : Map[Int32, String] = Map([])

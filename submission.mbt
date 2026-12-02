@@ -53,6 +53,7 @@ pub fn inspect_submission(
   bytes : BytesView,
   skip_empty_rows~ : Bool = false,
   unique_by? : String,
+  unique_by_columns~ : ArrayView[String] = [],
 ) -> Submission raise {
   let cells : Array[AcceptedCell] = []
   let findings = evaluate_submission(
@@ -60,6 +61,7 @@ pub fn inspect_submission(
     bytes,
     skip_empty_rows~,
     unique_by?,
+    unique_by_columns~,
     accepted=cells,
   )
   if findings.is_empty() {

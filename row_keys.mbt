@@ -6,6 +6,32 @@ priv struct RowKey {
 }
 
 ///|
+fn key_columns(
+  template : Template,
+  single : String?,
+  multiple : ArrayView[String],
+) -> Map[Int32, Int32] raise {
+  let columns : Map[Int32, Int32] = Map([])
+  let labels = match single {
+    Some(label) => {
+      guard multiple.is_empty() else {
+        raise InvalidTemplate("Choose unique_by or unique_by_columns")
+      }
+      [label]
+    }
+    None => multiple.to_owned()
+  }
+  for index, label in labels {
+    let column = key_column(template, label)
+    guard !columns.contains(column) else {
+      raise InvalidTemplate("Repeated unique key header " + label)
+    }
+    columns[column] = index
+  }
+  columns
+}
+
+///|
 fn key_column(template : Template, label : String) -> Int32 raise {
   guard template.headers.iter().find_first(item => item.1 == label)
     is Some((header, _)) else {
@@ -60,4 +86,29 @@ fn report_duplicate_keys(
       None => first[key.value] = key.cell
     }
   }
+}
+
+///|
+priv struct KeyPart {
+  index : Int32
+  cell : String
+  value : String
+}
+
+///|
+fn collect_row_key(
+  parts : Map[Int32, Array[KeyPart]],
+  width : Int32,
+) -> Array[RowKey] {
+  let keys : Array[RowKey] = []
+  for row, entries in parts {
+    if entries.length() == width {
+      entries.sort_by((a, b) => a.index.compare(b.index))
+      // Each component is already encoded with its type. JSON array encoding
+      // preserves component boundaries even when text has punctuation.
+      let value = Json::array(entries.map(e => Json::string(e.value))).stringify()
+      keys.push({ row, cell: entries[0].cell, value, })
+    }
+  }
+  keys
 }

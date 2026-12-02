@@ -60,3 +60,53 @@ test "uniqueness requires a bound header and governed key cells on every row" {
     assert_true(rejected)
   }
 }
+
+///|
+test "composite keys require a complete combination and retain component boundaries" {
+  let book = approved_workbook()
+  let sheet = book.sheet("Quote").unwrap()
+  sheet.set_cell("A2", "EUR")
+  sheet.set_cell("A3", "EUR")
+  sheet.set_cell_value("B2", Numeric(1.0))
+  sheet.set_cell_value("B3", Numeric(2.0))
+  let bytes = @xlsx.write(book)
+  let template = compile_template(bytes[:], "Quote", header_row=1)
+  let columns = ["Currency", "Quantity"]
+  assert_true(
+    validate_submission(template, bytes[:], unique_by_columns=columns[:]).is_empty(),
+  )
+  sheet.set_cell_value("B3", Numeric(1.0))
+  assert_eq(
+    validate_submission(
+      template,
+      @xlsx.write(book)[:],
+      unique_by_columns=columns[:],
+    ).map(f => (f.cell, f.code)),
+    [("A3", "duplicate_row_key")],
+  )
+  let returned = @xlsx.Workbook::new()
+  let incomplete = returned.add_sheet("Quote")
+  incomplete.set_cell("A1", "Currency")
+  incomplete.set_cell("B1", "Quantity")
+  incomplete.set_cell("A2", "EUR")
+  incomplete.set_cell("A3", "EUR")
+  assert_eq(
+    validate_submission(
+      template,
+      @xlsx.write(returned)[:],
+      unique_by_columns=columns[:],
+    ).map(f => f.code),
+    ["row_key_required", "row_key_required"],
+  )
+  let repeated = ["Currency", "Currency"]
+  let rejected = try {
+    ignore(
+      validate_submission(template, bytes[:], unique_by_columns=repeated[:]),
+    )
+    false
+  } catch {
+    InvalidTemplate(message) => message.contains("Repeated unique key header")
+    _ => false
+  }
+  assert_true(rejected)
+}

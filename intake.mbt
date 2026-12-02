@@ -274,8 +274,15 @@ pub fn validate_submission(
   bytes : BytesView,
   skip_empty_rows~ : Bool = false,
   unique_by? : String,
+  unique_by_columns~ : ArrayView[String] = [],
 ) -> Array[Finding] raise {
-  evaluate_submission(template, bytes, skip_empty_rows~, unique_by?)
+  evaluate_submission(
+    template,
+    bytes,
+    skip_empty_rows~,
+    unique_by?,
+    unique_by_columns~,
+  )
 }
 
 ///|
@@ -292,12 +299,10 @@ fn evaluate_submission(
   bytes : BytesView,
   skip_empty_rows~ : Bool,
   unique_by? : String,
+  unique_by_columns~ : ArrayView[String],
   accepted? : Array[AcceptedCell],
 ) -> Array[Finding] raise {
-  let unique_column = match unique_by {
-    Some(label) => key_column(template, label)
-    None => 0
-  }
+  let unique_columns = key_columns(template, unique_by, unique_by_columns)
   let workbook = read_intake_workbook(bytes)
   guard workbook.sheet(template.sheet) is Some(sheet) &&
     sheet.name() == template.sheet else {
@@ -362,7 +367,7 @@ fn evaluate_submission(
       ]
     }
   }
-  let row_keys : Array[RowKey] = []
+  let key_parts : Map[Int32, Array[KeyPart]] = Map([])
   for rule in template.rules {
     if skip_empty_rows && !entered_rows.contains(rule.row) {
       continue
@@ -380,10 +385,15 @@ fn evaluate_submission(
     }
     match checked {
       Ok(value) => {
-        if rule.column == unique_column {
+        if unique_columns.get(rule.column) is Some(index) {
           match value.key_text() {
-            Some(key) =>
-              row_keys.push({ row: rule.row, cell: reference, value: key, })
+            Some(key) => {
+              let part = { index, cell: reference, value: key, }
+              match key_parts.get(rule.row) {
+                Some(parts) => parts.push(part)
+                None => key_parts[rule.row] = [part]
+              }
+            }
             None =>
               findings.push({
                 sheet: template.sheet,
@@ -406,8 +416,12 @@ fn evaluate_submission(
         })
     }
   }
-  if unique_column != 0 {
-    report_duplicate_keys(row_keys, template.sheet, findings)
+  if !unique_columns.is_empty() {
+    report_duplicate_keys(
+      collect_row_key(key_parts, unique_columns.length()),
+      template.sheet,
+      findings,
+    )
   }
   findings
 }

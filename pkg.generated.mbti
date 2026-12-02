@@ -14,11 +14,11 @@ pub fn compile_template(BytesView, String, header_row? : Int32) -> Template rais
 
 pub fn describe_template(Template) -> TemplateSummary
 
-pub fn inspect_rows(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> RowSubmission raise
+pub fn inspect_rows(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String, unique_by_columns? : ArrayView[String]) -> RowSubmission raise
 
-pub fn inspect_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> Submission raise
+pub fn inspect_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String, unique_by_columns? : ArrayView[String]) -> Submission raise
 
-pub fn validate_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String) -> Array[Finding] raise
+pub fn validate_submission(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String, unique_by_columns? : ArrayView[String]) -> Array[Finding] raise
 
 // Errors
 pub(all) suberror IntakeError {
