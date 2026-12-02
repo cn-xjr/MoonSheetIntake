@@ -60,6 +60,20 @@ from a separate sheet. Review the report before distributing a template or save
 it as a CI artifact. A template compilation failure exits with status 2 and
 produces no report.
 
+Compare two revisions before distributing a replacement template:
+
+```sh
+moon run --target wasm cmd/main -- compare --header-row 1 base.xlsx candidate.xlsx Quote
+```
+
+The JSON report lists changed cell addresses and reason codes for rule coverage,
+rule kind or thresholds, accepted dropdown values, blank policy, and bound
+headers. Reordering or duplicating dropdown options and splitting a range into
+equivalent validation areas leave the comparison unchanged. Numeric rules are
+compared by compiled operator and operands. Exit status is 0 for identical
+policies, 1 for tracked changes, and 2 for an unreadable or invalid template.
+The library exposes the same check as `compare_templates(previous, candidate)`.
+
 ## Library
 
 Import `cn-xjr/moonsheetintake` from the checkout in a Moon workspace.

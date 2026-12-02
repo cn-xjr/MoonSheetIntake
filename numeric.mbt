@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum NumericRule {
   InRange(Double, Double)
   OutsideRange(Double, Double)

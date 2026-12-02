@@ -76,6 +76,28 @@ async fn main {
 
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
   let target = @env.args().get(1).unwrap_or("wasm")
+  let compare_args = [
+    "run", "--target", target, "cmd/main", "--", "compare", "--header-row", "1",
+  ]
+  let comparison = @shell.Cmd(
+    moon,
+    compare_args + [approved, reserved, "Quote"],
+  ).output(timeout_ms=180000)
+  assert_eq(comparison.exit_code(), 1, msg=comparison.stderr())
+  assert_true(
+    comparison.stdout().contains("\"cell\":\"A3\",\"code\":\"rule_added\""),
+  )
+  let same = @shell.Cmd(moon, compare_args + [approved, approved, "Quote"]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(same.exit_code(), 0, msg=same.stderr())
+  assert_true(same.stdout().contains("\"changes\":[]"))
+  let invalid_comparison = @shell.Cmd(
+    moon,
+    compare_args + [approved, damaged, "Quote"],
+  ).output(timeout_ms=180000)
+  assert_eq(invalid_comparison.exit_code(), 2)
+  assert_true(invalid_comparison.stdout().is_empty())
   let describe_args = [
     "run", "--target", target, "cmd/main", "--", "describe", "--header-row", "1",
   ]

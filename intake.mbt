@@ -15,6 +15,7 @@ priv struct Rule {
   reference : String
   column : Int32
   row : Int32
+  definition_id : Int32
   allow_blank : Bool
   constraint : Constraint
 }
@@ -105,7 +106,7 @@ pub fn compile_template(
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
     raise InvalidTemplate("Header row is outside XLSX limits")
   }
-  for definition in worksheet.get_data_validations() {
+  for definition_id, definition in worksheet.get_data_validations() {
     let constraint = compile_constraint(
       workbook, worksheet, definition, layout_cache,
     )
@@ -156,6 +157,7 @@ pub fn compile_template(
             reference,
             column,
             row,
+            definition_id,
             allow_blank: definition.allow_blank,
             constraint,
           })

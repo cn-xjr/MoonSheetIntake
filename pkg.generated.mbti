@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn compare_templates(Template, Template) -> TemplateDiff
+
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
 
 pub fn describe_template(Template) -> TemplateSummary
@@ -48,6 +50,12 @@ pub(all) struct HeaderSummary {
 }
 
 #derive(@json.ToJson)
+pub(all) struct PolicyChange {
+  cell : String
+  code : String
+}
+
+#derive(@json.ToJson)
 pub(all) struct RuleSummary {
   range : String
   allow_blank : Bool
@@ -63,6 +71,13 @@ pub(all) enum Submission {
 
 pub struct Template {
   // private fields
+}
+
+#derive(@json.ToJson)
+pub(all) struct TemplateDiff {
+  previous_sheet : String
+  candidate_sheet : String
+  changes : Array[PolicyChange]
 }
 
 #derive(@json.ToJson)

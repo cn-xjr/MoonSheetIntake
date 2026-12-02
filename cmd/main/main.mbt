@@ -25,10 +25,25 @@ async fn read_workbook(path : String) -> Bytes {
 }
 
 ///|
+async fn read_template(
+  path : String,
+  sheet : String,
+  header_row : Int32?,
+) -> @intake.Template {
+  @intake.compile_template(read_workbook(path)[:], sheet, header_row?) catch {
+    error =>
+      fail(
+        "Template " + Json::string(path).stringify() + ": " + error.to_string(),
+      )
+  }
+}
+
+///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET"
-  guard args.get(1) is Some(mode) && (mode == "describe" || mode == "verify") else {
+  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  guard args.get(1) is Some(mode) &&
+    (mode == "describe" || mode == "verify" || mode == "compare") else {
     fail(usage)
   }
   let mut offset = 2
@@ -71,23 +86,20 @@ async fn run() -> Int32 {
     }
   }
   let remaining = args.length() - offset
+  if mode == "compare" {
+    guard remaining == 3 else { fail(usage) }
+    let sheet = args[offset + 2]
+    let previous = read_template(args[offset], sheet, header_row)
+    let candidate = read_template(args[offset + 1], sheet, header_row)
+    let comparison = @intake.compare_templates(previous, candidate)
+    @stdio.stdout.write(ToJson::to_json(comparison).stringify() + "\n")
+    return if comparison.changes.is_empty() { 0 } else { 1 }
+  }
   guard (mode == "describe" && remaining == 2) ||
     (mode == "verify" && remaining >= 3) else {
     fail(usage)
   }
-  let template = @intake.compile_template(
-    read_workbook(args[offset])[:],
-    args[offset + 1],
-    header_row?,
-  ) catch {
-    error =>
-      fail(
-        "Template " +
-        Json::string(args[offset]).stringify() +
-        ": " +
-        error.to_string(),
-      )
-  }
+  let template = read_template(args[offset], args[offset + 1], header_row)
   if mode == "describe" {
     let summary = @intake.describe_template(template)
     @stdio.stdout.write(ToJson::to_json(summary).stringify() + "\n")
