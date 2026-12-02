@@ -275,6 +275,7 @@ pub fn validate_submission(
   skip_empty_rows~ : Bool = false,
   unique_by? : String,
   unique_by_columns~ : ArrayView[String] = [],
+  reject_uncovered~ : Bool = false,
 ) -> Array[Finding] raise {
   evaluate_submission(
     template,
@@ -282,6 +283,7 @@ pub fn validate_submission(
     skip_empty_rows~,
     unique_by?,
     unique_by_columns~,
+    reject_uncovered~,
   )
 }
 
@@ -300,6 +302,7 @@ fn evaluate_submission(
   skip_empty_rows~ : Bool,
   unique_by? : String,
   unique_by_columns~ : ArrayView[String],
+  reject_uncovered~ : Bool,
   accepted? : Array[AcceptedCell],
 ) -> Array[Finding] raise {
   let unique_columns = key_columns(template, unique_by, unique_by_columns)
@@ -344,6 +347,12 @@ fn evaluate_submission(
   }
   if !findings.is_empty() {
     return findings
+  }
+  if reject_uncovered {
+    let uncovered = check_input_coverage(template, sheet)
+    if !uncovered.is_empty() {
+      return uncovered
+    }
   }
   let entered_rows : Map[Int32, Unit] = Map([])
   if skip_empty_rows {

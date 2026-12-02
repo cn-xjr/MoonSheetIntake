@@ -87,6 +87,13 @@ cells per workbook. The XLSX reader also applies its parser limits. A workbook
 that exceeds a limit produces an error. Batch verification continues with the
 next workbook.
 
+Use `--reject-uncovered` with `--header-row N` to catch pasted entries beyond
+the approved input area. Below the bound header, a stored value or formula in
+a bound column must have an approved rule at that address. Blank cells and
+unbound columns do not participate. This check runs before value validation
+and prevents export until the unexpected entries are corrected. In the
+library, pass `reject_uncovered=true` to any submission API.
+
 ## Review the approved policy
 
 ```sh

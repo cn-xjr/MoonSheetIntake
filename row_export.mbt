@@ -23,6 +23,7 @@ pub fn inspect_rows(
   skip_empty_rows~ : Bool = false,
   unique_by? : String,
   unique_by_columns~ : ArrayView[String] = [],
+  reject_uncovered~ : Bool = false,
 ) -> RowSubmission raise {
   guard !template.headers.is_empty() else {
     raise InvalidTemplate("Row export requires a bound header row")
@@ -34,6 +35,7 @@ pub fn inspect_rows(
       skip_empty_rows~,
       unique_by?,
       unique_by_columns~,
+      reject_uncovered~,
     ) {
     Rejected(findings) => RejectedRows(findings)
     Accepted(cells) => {

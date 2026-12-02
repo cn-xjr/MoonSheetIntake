@@ -68,7 +68,7 @@ priv enum ExportFormat {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] [--submission-dir DIR] TEMPLATE.xlsx SHEET [SUBMISSION.xlsx ...]\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] [--reject-uncovered] [--submission-dir DIR] TEMPLATE.xlsx SHEET [SUBMISSION.xlsx ...]\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
   guard args.get(1) is Some(mode) &&
     (mode == "describe" || mode == "verify" || mode == "compare") else {
     fail(usage)
@@ -79,6 +79,7 @@ async fn run() -> Int32 {
   let mut skip_empty_rows = false
   let unique_by_columns : Array[String] = []
   let mut submission_dir = None
+  let mut reject_uncovered = false
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
       "--header-row" => {
@@ -124,6 +125,13 @@ async fn run() -> Int32 {
         submission_dir = Some(directory)
         offset += 2
       }
+      "--reject-uncovered" => {
+        guard mode == "verify" && !reject_uncovered else {
+          fail("Supply --reject-uncovered once in verify mode")
+        }
+        reject_uncovered = true
+        offset += 1
+      }
       "--" => {
         offset += 1
         break
@@ -133,6 +141,9 @@ async fn run() -> Int32 {
   }
   if export_format is Rows && header_row is None {
     fail("--include-rows requires --header-row N")
+  }
+  if reject_uncovered && header_row is None {
+    fail("--reject-uncovered requires --header-row N")
   }
   let remaining = args.length() - offset
   if mode == "compare" {
@@ -189,6 +200,7 @@ async fn run() -> Int32 {
               bytes[:],
               skip_empty_rows~,
               unique_by_columns=unique_by_columns[:],
+              reject_uncovered~,
             ) {
             AcceptedRows(rows) =>
               (
@@ -206,6 +218,7 @@ async fn run() -> Int32 {
               bytes[:],
               skip_empty_rows~,
               unique_by_columns=unique_by_columns[:],
+              reject_uncovered~,
             ) {
             Accepted(cells) =>
               (
@@ -226,6 +239,7 @@ async fn run() -> Int32 {
               bytes[:],
               skip_empty_rows~,
               unique_by_columns=unique_by_columns[:],
+              reject_uncovered~,
             ),
             None,
           )

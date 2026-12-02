@@ -147,6 +147,17 @@ async fn main {
     "1", "--unique-by", "Currency", "--unique-by", "Supplier SKU", reserved, "Quote",
     duplicate,
   ]).output(timeout_ms=180000)
+  let overflow = @shell.Cmd(moon, [
+    "run", "--target", target, "cmd/main", "--", "verify", "--include-rows", "--reject-uncovered",
+    "--header-row", "1", approved, "Quote", duplicate,
+  ]).output(timeout_ms=180000)
+  assert_eq(overflow.exit_code(), 1, msg=overflow.stderr())
+  assert_true(
+    overflow
+    .stdout()
+    .contains("\"cell\":\"A3\",\"code\":\"input_outside_coverage\""),
+  )
+  assert_false(overflow.stdout().contains("\"rows\":"))
   assert_eq(keyed.exit_code(), 1, msg=keyed.stderr())
   assert_true(
     keyed.stdout().contains("\"cell\":\"A3\",\"code\":\"duplicate_row_key\""),
