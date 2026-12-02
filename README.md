@@ -23,7 +23,8 @@ moon run scripts/demo.mbtx wasm
 ```
 
 The demo generates XLSX files for a supplier quote, checks a valid submission
-and identifies a wrong currency and out-of-range quantity in another.
+and identifies a wrong currency and out-of-range quantity in another, even
+after the returned workbook adds that currency to its local dictionary.
 A damaged file between submissions exercises batch recovery.
 
 ## Library
@@ -35,12 +36,19 @@ workbook. The result contains findings in stable cell-address order. Template
 rules are loaded once and submission validation metadata has no bearing on the result.
 
 The first release takes one worksheet with fixed cell addresses. It supports
-literal dropdown lists matched exactly, inclusive 32-bit integer ranges, the
+dropdown lists matched exactly, inclusive 32-bit integer ranges, the
 Excel blank policy, and space-separated A1 ranges with up to 100,000 covered
 cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,
-dynamic lists, overlapping ranges, malformed files and rules outside the supported
+overlapping ranges, malformed files and rules outside the supported
 coordinate limits fail with a diagnostic. Formulas in submitted input cells are
 reported for manual review. Use matching sheet names and layouts for returned files.
+
+Dropdown options can be inline text or come from a fixed absolute A1 source
+in the approved workbook, such as `$D$2:$D$8` or `'Allowed Currencies'!$A$1:$A$2`.
+The source must contain up to 1,024 literal, nonempty text cells in one row or
+column. Named ranges, external references, dynamic formulas and blank or
+non-text source cells prevent template compilation. Editing a returned workbook's
+dictionary has no effect on accepted values.
 
 Set `--header-row N` or pass `header_row=N` to `compile_template` to bind every
 validated column to its approved literal header. Header labels in those columns

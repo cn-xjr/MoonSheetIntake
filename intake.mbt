@@ -34,26 +34,16 @@ pub(all) struct Finding {
 
 ///|
 fn compile_constraint(
+  workbook : @xlsx.Workbook,
+  worksheet : @xlsx.Worksheet,
   rule : @xlsx.DataValidation,
-) -> Constraint raise IntakeError {
+) -> Constraint raise {
   match (rule.validation_type, rule.operator) {
     ("list", _) => {
-      let formula = rule.formula1
-      guard formula.length() >= 2 &&
-        formula.has_prefix("\"") &&
-        formula.has_suffix("\"") &&
-        rule.formula2.is_empty() else {
-        raise InvalidTemplate("Expected a literal dropdown at " + rule.sqref)
+      guard rule.formula2.is_empty() else {
+        raise InvalidTemplate("Unexpected second list operand at " + rule.sqref)
       }
-      let body = formula[1:formula.length() - 1].to_owned()
-      guard !body.contains("\"") else {
-        raise InvalidTemplate("Unsupported quoted dropdown at " + rule.sqref)
-      }
-      let options = body.split(",").map(s => s.to_owned()).to_array()
-      if options.any(s => s.is_empty()) {
-        raise InvalidTemplate("Empty dropdown option at " + rule.sqref)
-      }
-      Options(options)
+      Options(dropdown_options(workbook, worksheet, rule.formula1, rule.sqref))
     }
     ("whole", "between" | "") => {
       let lo = @string.parse_int(rule.formula1) catch {
@@ -96,7 +86,7 @@ fn bounds(reference : String) -> (Int32, Int32) raise {
 
 ///|
 /// Compile the explicitly selected sheet of the approved workbook.
-/// Supports literal dropdowns and inclusive signed 32-bit integer bounds.
+/// Supports literal or fixed worksheet dropdowns and signed 32-bit integer bounds.
 pub fn compile_template(
   bytes : BytesView,
   sheet : String,
@@ -113,7 +103,7 @@ pub fn compile_template(
     raise InvalidTemplate("Header row is outside XLSX limits")
   }
   for definition in worksheet.get_data_validations() {
-    let constraint = compile_constraint(definition)
+    let constraint = compile_constraint(workbook, worksheet, definition)
     for block in definition.sqref.split(" ") {
       if block.is_empty() {
         continue

@@ -19,7 +19,14 @@ async fn main {
   let sheet = book.add_sheet("Quote")
   sheet.set_cell("A1", "Currency")
   sheet.set_cell("B1", "Quantity")
-  sheet.add_data_validation_list("A2", ["USD", "EUR"], allow_blank=false)
+  let currencies = book.add_sheet("Allowed Currencies")
+  currencies.set_cell("A1", "USD")
+  currencies.set_cell("A2", "EUR")
+  sheet.add_data_validation_list(
+    "A2",
+    ["='Allowed Currencies'!$A$1:$A$2"],
+    allow_blank=false,
+  )
   let quantity = @xlsx.DataValidation::new(false)
   quantity.set_sqref("B2")
   quantity.set_range(IntValue(1), IntValue(500), Whole, Between)
@@ -29,6 +36,7 @@ async fn main {
   sheet.set_cell_value("B2", Numeric(50.0))
   @fs.write_file(good, @xlsx.write(book))
   sheet.set_cell("A2", "JPY")
+  currencies.set_cell("A2", "JPY")
   sheet.set_cell_value("B2", Numeric(501.0))
   @fs.write_file(bad, @xlsx.write(book))
   @fs.write_file(damaged, "invalid workbook")
