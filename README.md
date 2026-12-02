@@ -37,6 +37,12 @@ including whitespace or a formula, activates the row and all of its rules.
 Skipped rows produce no exported cells. A submission with no active rows
 yields `empty_submission`. By default every governed row is validated.
 
+Use `--unique-by "Supplier SKU"` with `--header-row N` to enforce a key across
+the participating rows of each returned workbook. The selected header must have
+a rule-covered cell in every governed row. Keys must be filled and are matched
+as exact stored text or numbers. A duplicate points to the first matching cell.
+Use `unique_by="Supplier SKU"` with either submission API for the same check.
+
 ```sh
 moon run scripts/demo.mbtx wasm
 ```

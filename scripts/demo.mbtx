@@ -18,6 +18,7 @@ async fn main {
   let calculated = directory + "/calculated-quote.xlsx"
   let merged = directory + "/merged-quote.xlsx"
   let reserved = directory + "/approved-with-reserved-row.xlsx"
+  let duplicate = directory + "/duplicate-quote.xlsx"
   let book = @xlsx.Workbook::new()
   let sheet = book.add_sheet("Quote")
   sheet.set_cell("A1", "Currency")
@@ -57,6 +58,9 @@ async fn main {
   sheet.set_cell("D2", "SKU-042")
   let good_bytes = @xlsx.write(book)
   @fs.write_file(good, good_bytes)
+  let duplicate_book = @xlsx.read(good_bytes[:])
+  duplicate_book.sheet("Quote").unwrap().set_cell("A3", "EUR")
+  @fs.write_file(duplicate, @xlsx.write(duplicate_book))
   let merged_book = @xlsx.read(good_bytes[:])
   merged_book.merge_cells("Quote", "C2:D2")
   @fs.write_file(merged, @xlsx.write(merged_book))
@@ -119,6 +123,14 @@ async fn main {
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let keyed = @shell.Cmd(moon, [
+    "run", "--target", target, "cmd/main", "--", "verify", "--skip-empty-rows", "--header-row",
+    "1", "--unique-by", "Currency", reserved, "Quote", duplicate,
+  ]).output(timeout_ms=180000)
+  assert_eq(keyed.exit_code(), 1, msg=keyed.stderr())
+  assert_true(
+    keyed.stdout().contains("\"cell\":\"A3\",\"code\":\"duplicate_row_key\""),
+  )
   let ignored = @shell.Cmd(moon, [
     "run", "--target", target, "cmd/main", "--", "verify", "--skip-empty-rows", "--include-values",
     "--header-row", "1", reserved, "Quote", good,

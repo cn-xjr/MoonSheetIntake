@@ -272,8 +272,9 @@ pub fn validate_submission(
   template : Template,
   bytes : BytesView,
   skip_empty_rows~ : Bool = false,
+  unique_by? : String,
 ) -> Array[Finding] raise {
-  evaluate_submission(template, bytes, skip_empty_rows~)
+  evaluate_submission(template, bytes, skip_empty_rows~, unique_by?)
 }
 
 ///|
@@ -289,8 +290,13 @@ fn evaluate_submission(
   template : Template,
   bytes : BytesView,
   skip_empty_rows~ : Bool,
+  unique_by? : String,
   accepted? : Array[AcceptedCell],
 ) -> Array[Finding] raise {
+  let unique_column = match unique_by {
+    Some(label) => key_column(template, label)
+    None => 0
+  }
   let workbook = @xlsx.read(bytes)
   guard workbook.sheet(template.sheet) is Some(sheet) &&
     sheet.name() == template.sheet else {
@@ -355,6 +361,7 @@ fn evaluate_submission(
       ]
     }
   }
+  let row_keys : Array[RowKey] = []
   for rule in template.rules {
     if skip_empty_rows && !entered_rows.contains(rule.row) {
       continue
@@ -371,10 +378,24 @@ fn evaluate_submission(
       rule.check(sheet.get_cell_value_raw(reference))
     }
     match checked {
-      Ok(value) =>
+      Ok(value) => {
+        if rule.column == unique_column {
+          match value.key_text() {
+            Some(key) =>
+              row_keys.push({ row: rule.row, cell: reference, value: key, })
+            None =>
+              findings.push({
+                sheet: template.sheet,
+                cell: reference,
+                code: "row_key_required",
+                expected: "a nonempty key",
+              })
+          }
+        }
         if accepted is Some(cells) {
           cells.push({ cell: reference, value, })
         }
+      }
       Err(code) =>
         findings.push({
           sheet: template.sheet,
@@ -383,6 +404,9 @@ fn evaluate_submission(
           expected: rule.constraint.expected(),
         })
     }
+  }
+  if unique_column != 0 {
+    report_duplicate_keys(row_keys, template.sheet, findings)
   }
   findings
 }

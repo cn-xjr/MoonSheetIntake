@@ -41,7 +41,7 @@ async fn read_template(
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
   guard args.get(1) is Some(mode) &&
     (mode == "describe" || mode == "verify" || mode == "compare") else {
     fail(usage)
@@ -50,6 +50,7 @@ async fn run() -> Int32 {
   let mut header_row = None
   let mut include_values = false
   let mut skip_empty_rows = false
+  let mut unique_by = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
       "--header-row" => {
@@ -77,6 +78,15 @@ async fn run() -> Int32 {
         }
         skip_empty_rows = true
         offset += 1
+      }
+      "--unique-by" => {
+        guard mode == "verify" &&
+          unique_by is None &&
+          args.get(offset + 1) is Some(label) else {
+          fail("Supply --unique-by HEADER once in verify mode")
+        }
+        unique_by = Some(label)
+        offset += 2
       }
       "--" => {
         offset += 1
@@ -110,13 +120,24 @@ async fn run() -> Int32 {
     let report = try {
       let bytes = read_workbook(path)
       let (findings, accepted) = if include_values {
-        match @intake.inspect_submission(template, bytes[:], skip_empty_rows~) {
+        match
+          @intake.inspect_submission(
+            template,
+            bytes[:],
+            skip_empty_rows~,
+            unique_by?,
+          ) {
           Accepted(cells) => ([], Some(cells))
           Rejected(findings) => (findings, None)
         }
       } else {
         (
-          @intake.validate_submission(template, bytes[:], skip_empty_rows~),
+          @intake.validate_submission(
+            template,
+            bytes[:],
+            skip_empty_rows~,
+            unique_by?,
+          ),
           None,
         )
       }

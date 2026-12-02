@@ -52,12 +52,14 @@ pub fn inspect_submission(
   template : Template,
   bytes : BytesView,
   skip_empty_rows~ : Bool = false,
+  unique_by? : String,
 ) -> Submission raise {
   let cells : Array[AcceptedCell] = []
   let findings = evaluate_submission(
     template,
     bytes,
     skip_empty_rows~,
+    unique_by?,
     accepted=cells,
   )
   if findings.is_empty() {
