@@ -27,13 +27,14 @@ async fn read_workbook(path : String) -> Bytes {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET"
+  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET"
   guard args.get(1) is Some(mode) && (mode == "describe" || mode == "verify") else {
     fail(usage)
   }
   let mut offset = 2
   let mut header_row = None
   let mut include_values = false
+  let mut skip_empty_rows = false
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
       "--header-row" => {
@@ -53,6 +54,13 @@ async fn run() -> Int32 {
         }
         guard !include_values else { fail("Supply --include-values once") }
         include_values = true
+        offset += 1
+      }
+      "--skip-empty-rows" => {
+        guard mode == "verify" && !skip_empty_rows else {
+          fail("Supply --skip-empty-rows once in verify mode")
+        }
+        skip_empty_rows = true
         offset += 1
       }
       "--" => {
@@ -90,12 +98,15 @@ async fn run() -> Int32 {
     let report = try {
       let bytes = read_workbook(path)
       let (findings, accepted) = if include_values {
-        match @intake.inspect_submission(template, bytes[:]) {
+        match @intake.inspect_submission(template, bytes[:], skip_empty_rows~) {
           Accepted(cells) => ([], Some(cells))
           Rejected(findings) => (findings, None)
         }
       } else {
-        (@intake.validate_submission(template, bytes[:]), None)
+        (
+          @intake.validate_submission(template, bytes[:], skip_empty_rows~),
+          None,
+        )
       }
       if !findings.is_empty() {
         exit_code = exit_code.max(1)

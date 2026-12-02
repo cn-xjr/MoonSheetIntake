@@ -269,14 +269,24 @@ fn Rule::check(
 pub fn validate_submission(
   template : Template,
   bytes : BytesView,
+  skip_empty_rows~ : Bool = false,
 ) -> Array[Finding] raise {
-  evaluate_submission(template, bytes)
+  evaluate_submission(template, bytes, skip_empty_rows~)
+}
+
+///|
+fn has_stored_input(value : @xlsx.CellValue?) -> Bool {
+  match value {
+    None | Some(String("")) => false
+    _ => true
+  }
 }
 
 ///|
 fn evaluate_submission(
   template : Template,
   bytes : BytesView,
+  skip_empty_rows~ : Bool,
   accepted? : Array[AcceptedCell],
 ) -> Array[Finding] raise {
   let workbook = @xlsx.read(bytes)
@@ -321,7 +331,32 @@ fn evaluate_submission(
   if !findings.is_empty() {
     return findings
   }
+  let entered_rows : Map[Int32, Unit] = Map([])
+  if skip_empty_rows {
+    for rule in template.rules {
+      if !entered_rows.contains(rule.row) &&
+        (
+          is_formula_cell(sheet, layout.formula_outputs, rule.column, rule.row) ||
+          has_stored_input(sheet.get_cell_value_raw(rule.reference))
+        ) {
+        entered_rows[rule.row] = ()
+      }
+    }
+    if entered_rows.is_empty() {
+      return [
+        {
+          sheet: template.sheet,
+          cell: "",
+          code: "empty_submission",
+          expected: "at least one filled row in the validation area",
+        },
+      ]
+    }
+  }
   for rule in template.rules {
+    if skip_empty_rows && !entered_rows.contains(rule.row) {
+      continue
+    }
     let reference = rule.reference
     let checked = if is_formula_cell(
         sheet,

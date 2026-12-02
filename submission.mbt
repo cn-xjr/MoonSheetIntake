@@ -51,9 +51,15 @@ pub(all) enum Submission {
 pub fn inspect_submission(
   template : Template,
   bytes : BytesView,
+  skip_empty_rows~ : Bool = false,
 ) -> Submission raise {
   let cells : Array[AcceptedCell] = []
-  let findings = evaluate_submission(template, bytes, accepted=cells)
+  let findings = evaluate_submission(
+    template,
+    bytes,
+    skip_empty_rows~,
+    accepted=cells,
+  )
   if findings.is_empty() {
     Accepted(cells)
   } else {

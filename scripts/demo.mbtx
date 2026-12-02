@@ -17,6 +17,7 @@ async fn main {
   let damaged = directory + "/damaged.xlsx"
   let calculated = directory + "/calculated-quote.xlsx"
   let merged = directory + "/merged-quote.xlsx"
+  let reserved = directory + "/approved-with-reserved-row.xlsx"
   let book = @xlsx.Workbook::new()
   let sheet = book.add_sheet("Quote")
   sheet.set_cell("A1", "Currency")
@@ -44,6 +45,12 @@ async fn main {
   sku.set_range(IntValue(4), IntValue(12), TextLength, Between)
   sheet.add_data_validation(sku)
   @fs.write_file(approved, @xlsx.write(book))
+  let with_reserved_row = @xlsx.read(@xlsx.write(book)[:])
+  with_reserved_row
+  .sheet("Quote")
+  .unwrap()
+  .add_data_validation_list("A3", ["USD", "EUR"], allow_blank=false)
+  @fs.write_file(reserved, @xlsx.write(with_reserved_row))
   sheet.set_cell("A2", "EUR")
   sheet.set_cell_value("B2", Numeric(50.0))
   sheet.set_cell_value("C2", Numeric(19.95))
@@ -90,6 +97,13 @@ async fn main {
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let ignored = @shell.Cmd(moon, [
+    "run", "--target", target, "cmd/main", "--", "verify", "--skip-empty-rows", "--include-values",
+    "--header-row", "1", reserved, "Quote", good,
+  ]).output(timeout_ms=180000)
+  assert_eq(ignored.exit_code(), 0, msg=ignored.stderr())
+  assert_true(ignored.stdout().contains("\"value\":\"EUR\""))
+  assert_false(ignored.stdout().contains("\"cell\":\"A3\""))
   let layout_report = @shell.Cmd(moon, args + [merged]).output(
     timeout_ms=180000,
   )

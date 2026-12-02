@@ -30,6 +30,13 @@ numbers are JSON numbers, missing cells are `null`, and text stays text.
 Rejected or unreadable submissions have no `values` field. Treat opt-in output
 as submitted data when storing or routing it.
 
+For templates with preallocated input rows, add `--skip-empty-rows` or pass
+`skip_empty_rows=true` to either submission API. This skips a row only when
+all of its rule-covered cells are missing or empty text. Any entered value,
+including whitespace or a formula, activates the row and all of its rules.
+Skipped rows produce no exported cells. A submission with no active rows
+yields `empty_submission`. By default every governed row is validated.
+
 ```sh
 moon run scripts/demo.mbtx wasm
 ```
