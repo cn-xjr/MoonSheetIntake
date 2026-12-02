@@ -6,7 +6,7 @@ pub(all) suberror IntakeError {
 ///|
 priv enum Constraint {
   Options(Array[String])
-  WholeBetween(Int32, Int32)
+  Number(Bool, NumericRule)
 }
 
 ///|
@@ -45,23 +45,9 @@ fn compile_constraint(
       }
       Options(dropdown_options(workbook, worksheet, rule.formula1, rule.sqref))
     }
-    ("whole", "between" | "") => {
-      let lo = @string.parse_int(rule.formula1) catch {
-        _ =>
-          raise InvalidTemplate(
-            "Expected an integer lower bound at " + rule.sqref,
-          )
-      }
-      let hi = @string.parse_int(rule.formula2) catch {
-        _ =>
-          raise InvalidTemplate(
-            "Expected an integer upper bound at " + rule.sqref,
-          )
-      }
-      guard lo <= hi else {
-        raise InvalidTemplate("Reversed bounds at " + rule.sqref)
-      }
-      WholeBetween(lo, hi)
+    ("whole" | "decimal", _) => {
+      let whole = rule.validation_type == "whole"
+      Number(whole, compile_numeric_rule(rule, whole))
     }
     _ =>
       raise InvalidTemplate(
@@ -86,7 +72,7 @@ fn bounds(reference : String) -> (Int32, Int32) raise {
 
 ///|
 /// Compile the explicitly selected sheet of the approved workbook.
-/// Supports literal or fixed worksheet dropdowns and signed 32-bit integer bounds.
+/// Supports literal or fixed worksheet dropdowns and static numeric comparisons.
 pub fn compile_template(
   bytes : BytesView,
   sheet : String,
@@ -177,7 +163,7 @@ pub fn compile_template(
 fn Constraint::expected(self : Constraint) -> String {
   match self {
     Options(options) => Json::array(options.map(Json::string)).stringify()
-    WholeBetween(lo, hi) => "integer from \{lo} through \{hi}"
+    Number(whole, rule) => rule.describe(whole)
   }
 }
 
@@ -193,10 +179,18 @@ fn Rule::check(self : Rule, cell : @xlsx.CellValue?) -> String? {
     Some(value) => {
       let accepted = match (self.constraint, value) {
         (Options(options), String(text)) => options.contains(text)
-        (WholeBetween(lo, hi), Numeric(number)) =>
-          number >= lo.to_double() &&
-          number <= hi.to_double() &&
-          number == number.to_int().to_double()
+        (Number(whole, rule), Numeric(number)) =>
+          !number.is_nan() &&
+          !number.is_inf() &&
+          (
+            !whole ||
+            (
+              number >= -2147483648.0 &&
+              number <= 2147483647.0 &&
+              number == number.to_int().to_double()
+            )
+          ) &&
+          rule.accepts(number)
         _ => false
       }
       if accepted {
