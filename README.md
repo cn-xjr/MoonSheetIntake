@@ -4,9 +4,24 @@ Validate returned XLSX forms against cell rules in the approved workbook.
 The library and CLI help teams check supplier quotes, registration sheets and
 other fixed-layout submissions before importing their values.
 
+## Quick start · 快速验收
+
+安装 MoonBit 1.0.0-rc1 后，从源码运行下面的演示，无需准备 Excel 文件。演示会生成报价模板和回表，
+然后验证模板对比、合格数据导出、错误定位及批处理恢复。
+
+```sh
+git clone https://github.com/cn-xjr/MoonSheetIntake.git
+cd MoonSheetIntake
+moon update
+moon run scripts/demo.mbtx wasm
+```
+
+The demo prints its generated workbook directory and JSON results. For the full
+test matrix, see the [GitHub Actions workflow](.github/workflows/ci.yml).
+
 ## Validate a batch
 
-Install MoonBit 1.0.0-rc1 and run the CLI from a source checkout.
+Run the CLI from a source checkout.
 Run `moon run --target wasm cmd/main -- --help` to see commands, or append
 `verify --help`, `describe --help`, or `compare --help` after the separator
 for command options and exit statuses.
@@ -127,7 +142,25 @@ The library exposes the same check as `compare_templates(previous, candidate)`.
 
 ## Library
 
-Import `cn-xjr/moonsheetintake` from the checkout in a Moon workspace.
+To use the library from a checkout, place your app and `MoonSheetIntake` next
+to each other and run `moon work init app MoonSheetIntake` in their parent
+directory. Add `"cn-xjr/moonsheetintake@0.1.0"` to your app's `moon.mod`
+`import` block and `"cn-xjr/moonsheetintake" @intake` to its package import
+block. The workspace resolves the library from the local checkout.
+[MoonBit module configuration](https://docs.moonbitlang.com/en/stable/toolchain/moon/module.html)
+
+```moonbit
+fn read_registration(approved : Bytes, returned : Bytes) -> @intake.RowSubmission raise {
+  let template = @intake.compile_template(approved[:], "Registration", header_row=1)
+  @intake.inspect_rows(template, returned[:])
+}
+```
+
+Consumers can match `AcceptedRows(rows)` for typed import data or
+`RejectedRows(findings)` for cell-level diagnostics. Unreadable input raises
+an error. The [public API test](consumer_test.mbt) verifies rejection and
+successful revalidation with the same compiled template.
+
 `compile_template(bytes, sheet)` returns an opaque Template from approved XLSX
 bytes. Pass it to `validate_submission(template, bytes)` for each returned
 workbook. The result contains findings in stable cell-address order. Template
