@@ -2,12 +2,42 @@
 fn approved_workbook() -> @xlsx.Workbook raise {
   let book = @xlsx.Workbook::new()
   let sheet = book.add_sheet("Quote")
+  sheet.set_cell("A1", "Currency")
+  sheet.set_cell("B1", "Quantity")
   sheet.add_data_validation_list("A2:A3", ["USD", "EUR"], allow_blank=false)
   let range = @xlsx.DataValidation::new(true)
   range.set_sqref("B2:B3")
   range.set_range(IntValue(1), IntValue(100), Whole, Between)
   sheet.add_data_validation(range)
   book
+}
+
+///|
+test "column binding rejects swapped or formula-based headers before data checks" {
+  let book = approved_workbook()
+  let template = compile_template(@xlsx.write(book)[:], "Quote", header_row=1)
+  let sheet = book.sheet("Quote").unwrap()
+  sheet.set_cell("A1", "Quantity")
+  sheet.set_cell("B1", "Currency")
+  let mismatches = validate_submission(template, @xlsx.write(book)[:])
+  assert_eq(mismatches.map(f => (f.cell, f.code)), [
+    ("A1", "header_mismatch"),
+    ("B1", "header_mismatch"),
+  ])
+  sheet.set_cell_formula("A1", "\"Currency\"", value="Currency")
+  sheet.set_cell("B1", "Quantity")
+  assert_eq(
+    validate_submission(template, @xlsx.write(book)[:]).map(f => f.code),
+    ["header_mismatch"],
+  )
+  let intersects = try {
+    ignore(compile_template(@xlsx.write(book)[:], "Quote", header_row=2))
+    false
+  } catch {
+    InvalidTemplate(message) => message.contains("includes the header")
+    _ => false
+  }
+  assert_true(intersects)
 }
 
 ///|

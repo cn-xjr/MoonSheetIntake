@@ -36,7 +36,8 @@ async fn main {
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
   let target = @env.args().get(1).unwrap_or("wasm")
   let args = [
-    "run", "--target", target, "cmd/main", "--", "verify", approved, "Quote",
+    "run", "--target", target, "cmd/main", "--", "verify", "--header-row", "1", approved,
+    "Quote",
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())

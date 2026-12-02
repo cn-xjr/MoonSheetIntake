@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn compile_template(BytesView, String) -> Template raise
+pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
 
 pub fn validate_submission(Template, BytesView) -> Array[Finding] raise
 

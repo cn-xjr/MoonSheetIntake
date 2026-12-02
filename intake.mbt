@@ -20,6 +20,7 @@ priv struct Rule {
 pub struct Template {
   priv sheet : String
   priv rules : Array[Rule]
+  priv headers : Array[(String, String)]
 }
 
 ///|
@@ -96,13 +97,21 @@ fn bounds(reference : String) -> (Int32, Int32) raise {
 ///|
 /// Compile the explicitly selected sheet of the approved workbook.
 /// Supports literal dropdowns and inclusive signed 32-bit integer bounds.
-pub fn compile_template(bytes : BytesView, sheet : String) -> Template raise {
+pub fn compile_template(
+  bytes : BytesView,
+  sheet : String,
+  header_row? : Int32,
+) -> Template raise {
   let workbook = @xlsx.read(bytes)
   guard workbook.sheet(sheet) is Some(worksheet) else {
     raise InvalidTemplate("Missing template sheet " + sheet)
   }
   let rules : Array[Rule] = []
   let seen : Map[String, Unit] = Map([])
+  let columns : Map[Int32, Unit] = Map([])
+  if header_row is Some(row) && (row < 1 || row > 1_048_576) {
+    raise InvalidTemplate("Header row is outside XLSX limits")
+  }
   for definition in worksheet.get_data_validations() {
     let constraint = compile_constraint(definition)
     for block in definition.sqref.split(" ") {
@@ -119,12 +128,18 @@ pub fn compile_template(bytes : BytesView, sheet : String) -> Template raise {
       guard left <= right && top <= bottom else {
         raise InvalidTemplate("Reversed range " + block.to_owned())
       }
+      if header_row is Some(row) && top <= row && row <= bottom {
+        raise InvalidTemplate(
+          "Validation range includes the header row at " + block.to_owned(),
+        )
+      }
       let count = (right - left + 1).to_int64() * (bottom - top + 1).to_int64()
       guard count + rules.length().to_int64() <= 100_000L else {
         raise InvalidTemplate("Template exceeds 100000 validated cells")
       }
       for row in top..<=bottom {
         for column in left..<=right {
+          columns[column] = ()
           let reference = @xlsx.coordinates_to_cell_name(column, row)
           if seen.contains(reference) {
             raise InvalidTemplate("Overlapping rules at " + reference)
@@ -146,7 +161,26 @@ pub fn compile_template(bytes : BytesView, sheet : String) -> Template raise {
     raise InvalidTemplate("No supported validation rules on sheet " + sheet)
   }
   rules.sort_by((a, b) => a.reference.compare(b.reference))
-  { sheet: worksheet.name(), rules, }
+  let headers : Array[(String, String)] = []
+  if header_row is Some(row) {
+    let sorted = columns.keys().to_array()
+    sorted.sort()
+    let labels : Map[String, Unit] = Map([])
+    for column in sorted {
+      let cell = @xlsx.coordinates_to_cell_name(column, row)
+      guard worksheet.get_cell_formula(cell) is None &&
+        worksheet.get_cell_value_raw(cell) is Some(String(label)) &&
+        !label.trim().is_empty() else {
+        raise InvalidTemplate("Expected a literal column header at " + cell)
+      }
+      if labels.contains(label) {
+        raise InvalidTemplate("Duplicate column header at " + cell)
+      }
+      labels[label] = ()
+      headers.push((cell, label))
+    }
+  }
+  { sheet: worksheet.name(), rules, headers, }
 }
 
 ///|
@@ -204,6 +238,20 @@ pub fn validate_submission(
     ]
   }
   let findings : Array[Finding] = []
+  for (cell, label) in template.headers {
+    if sheet.get_cell_formula(cell) is Some(_) ||
+      !(sheet.get_cell_value_raw(cell) is Some(String(value)) && value == label) {
+      findings.push({
+        sheet: template.sheet,
+        cell,
+        code: "header_mismatch",
+        expected: label,
+      })
+    }
+  }
+  if !findings.is_empty() {
+    return findings
+  }
   for rule in template.rules {
     let reference = rule.reference
     let issue = if sheet.get_cell_formula(reference) is Some(_) {

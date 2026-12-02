@@ -28,19 +28,40 @@ async fn read_workbook(path : String) -> Bytes {
 async fn run() -> Int32 {
   let args = @env.args()
   guard args.length() >= 5 && args[1] == "verify" else {
-    fail("Usage: sheetintake verify TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...")
+    fail(
+      "Usage: sheetintake verify [--header-row N] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...",
+    )
   }
-  let template = @intake.compile_template(read_workbook(args[2])[:], args[3]) catch {
+  let (offset, header_row) = if args[2] == "--header-row" {
+    guard args.length() >= 7 else {
+      fail("--header-row N requires XLSX paths and a sheet")
+    }
+    (
+      4,
+      Some(
+        @string.parse_int(args[3]) catch {
+          _ => fail("--header-row must be an integer")
+        },
+      ),
+    )
+  } else {
+    (2, None)
+  }
+  let template = @intake.compile_template(
+    read_workbook(args[offset])[:],
+    args[offset + 1],
+    header_row?,
+  ) catch {
     error =>
       fail(
         "Template " +
-        Json::string(args[2]).stringify() +
+        Json::string(args[offset]).stringify() +
         ": " +
         error.to_string(),
       )
   }
   let mut exit_code = 0
-  for path in args[4:] {
+  for path in args[offset + 2:] {
     let report = try {
       let findings = @intake.validate_submission(
         template,

@@ -9,7 +9,7 @@ other fixed-layout submissions before importing their values.
 Install MoonBit 1.0.0-rc1 and run the CLI from a source checkout.
 
 ```sh
-moon run --target wasm cmd/main -- verify approved.xlsx Quote returned-a.xlsx returned-b.xlsx
+moon run --target wasm cmd/main -- verify --header-row 1 approved.xlsx Quote returned-a.xlsx returned-b.xlsx
 ```
 
 The command emits one JSON line per submission in argument order. Exit status
@@ -41,6 +41,11 @@ cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,
 dynamic lists, overlapping ranges, malformed files and rules outside the supported
 coordinate limits fail with a diagnostic. Formulas in submitted input cells are
 reported for manual review. Use matching sheet names and layouts for returned files.
+
+Set `--header-row N` or pass `header_row=N` to `compile_template` to bind every
+validated column to its approved literal header. Header labels in those columns
+must be unique and outside the validation ranges. Missing, changed or
+formula-based submitted headers yield `header_mismatch` before cell rules run.
 
 The build matrix covers the library on Wasm, Wasm-GC, JavaScript and native,
 and the CLI on Wasm plus native on Linux and macOS.
