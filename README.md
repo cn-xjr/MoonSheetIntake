@@ -35,7 +35,7 @@ moon run scripts/demo.mbtx wasm
 ```
 
 The demo generates XLSX files for a supplier quote, checks a valid submission
-and identifies a wrong currency, out-of-range quantity and zero unit price in another, even
+and identifies a wrong currency, out-of-range quantity, zero unit price and short SKU in another, even
 after the returned workbook adds that currency to its local dictionary.
 A damaged file between submissions exercises batch recovery.
 
@@ -50,7 +50,7 @@ Use `inspect_submission(template, bytes)` to receive typed cells for a passing
 submission or findings for a rejected one. Both APIs use the same rule checks.
 
 The first release takes one worksheet with fixed cell addresses. It supports
-dropdown lists matched exactly, static numeric comparisons, the
+dropdown lists matched exactly, static numeric comparisons, static text length, the
 Excel blank policy, and space-separated A1 ranges with up to 100,000 covered
 cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,
 overlapping ranges, malformed files and rules outside the supported
@@ -69,6 +69,13 @@ and greater-than comparisons, including the inclusive less-than and greater-than
 variants. Between includes both endpoints. Whole rules use signed 32-bit integers,
 and decimal rules compare finite XLSX numbers as binary64 without rounding.
 Thresholds must be literal numbers. Numeric text in a returned cell remains text.
+
+Text length rules use the same comparison operators with nonnegative integer
+thresholds. They apply to stored text without trimming. If counting Unicode
+scalar values or UTF-16 code units would produce different acceptance decisions,
+the cell yields `ambiguous_text_length` for review. This covers cases such as emoji
+on a length boundary. Excel's Unicode counting can vary by compatibility version.
+[Microsoft documentation](https://support.microsoft.com/en-us/excel/compatibility-versions)
 
 Set `--header-row N` or pass `header_row=N` to `compile_template` to bind every
 validated column to its approved literal header. Header labels in those columns

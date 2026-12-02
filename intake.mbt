@@ -7,6 +7,7 @@ pub(all) suberror IntakeError {
 priv enum Constraint {
   Options(Array[String])
   Number(Bool, NumericRule)
+  TextLength(NumericRule)
 }
 
 ///|
@@ -49,6 +50,7 @@ fn compile_constraint(
       let whole = rule.validation_type == "whole"
       Number(whole, compile_numeric_rule(rule, whole))
     }
+    ("textLength", _) => TextLength(compile_numeric_rule(rule, true))
     _ =>
       raise InvalidTemplate(
         "Unsupported validation at " +
@@ -72,7 +74,7 @@ fn bounds(reference : String) -> (Int32, Int32) raise {
 
 ///|
 /// Compile the explicitly selected sheet of the approved workbook.
-/// Supports literal or fixed worksheet dropdowns and static numeric comparisons.
+/// Supports static dropdowns, numeric comparisons and text length rules.
 pub fn compile_template(
   bytes : BytesView,
   sheet : String,
@@ -163,7 +165,9 @@ pub fn compile_template(
 fn Constraint::expected(self : Constraint) -> String {
   match self {
     Options(options) => Json::array(options.map(Json::string)).stringify()
-    Number(whole, rule) => rule.describe(whole)
+    Number(whole, rule) =>
+      rule.describe(if whole { "integer" } else { "number" }, whole)
+    TextLength(rule) => rule.describe("text length", true)
   }
 }
 
@@ -181,6 +185,21 @@ fn Rule::check(
       }
     Some(String(text)) if self.constraint is Options(options) &&
       options.contains(text) => Ok(Text(text))
+    Some(String(text)) if self.constraint is TextLength(rule) => {
+      let mut scalars = 0
+      for _ in text.iter() {
+        scalars += 1
+      }
+      let by_scalar = rule.accepts(scalars.to_double())
+      let by_code_unit = rule.accepts(text.length().to_double())
+      if by_scalar != by_code_unit {
+        Err("ambiguous_text_length")
+      } else if by_scalar {
+        Ok(Text(text))
+      } else {
+        Err("invalid_value")
+      }
+    }
     Some(Numeric(number)) if self.constraint is Number(whole, rule) &&
       !number.is_nan() &&
       !number.is_inf() &&

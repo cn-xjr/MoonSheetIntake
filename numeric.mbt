@@ -16,6 +16,7 @@ fn numeric_operand(
   name : String,
   whole : Bool,
   location : String,
+  nonnegative : Bool,
 ) -> Double raise IntakeError {
   let message = "Expected a literal " +
     (if whole { "32-bit integer" } else { "finite number" }) +
@@ -43,6 +44,11 @@ fn numeric_operand(
   guard !value.is_nan() && !value.is_inf() else {
     raise InvalidTemplate(message)
   }
+  guard !nonnegative || value >= 0.0 else {
+    raise InvalidTemplate(
+      "Text length threshold must be nonnegative at " + location,
+    )
+  }
   value
 }
 
@@ -51,11 +57,13 @@ fn compile_numeric_rule(
   rule : @xlsx.DataValidation,
   whole : Bool,
 ) -> NumericRule raise IntakeError {
+  let nonnegative = rule.validation_type == "textLength"
   let first = numeric_operand(
     rule.formula1,
     "the first operand",
     whole,
     rule.sqref,
+    nonnegative,
   )
   match rule.operator {
     "" | "between" | "notBetween" => {
@@ -64,6 +72,7 @@ fn compile_numeric_rule(
         "the second operand",
         whole,
         rule.sqref,
+        nonnegative,
       )
       guard first <= last else {
         raise InvalidTemplate("Reversed bounds at " + rule.sqref)
@@ -111,8 +120,11 @@ fn NumericRule::accepts(self : NumericRule, value : Double) -> Bool {
 }
 
 ///|
-fn NumericRule::describe(self : NumericRule, whole : Bool) -> String {
-  let kind = if whole { "integer" } else { "number" }
+fn NumericRule::describe(
+  self : NumericRule,
+  kind : String,
+  whole : Bool,
+) -> String {
   let show = (value : Double) => {
     if whole {
       value.to_int().to_string()
