@@ -203,6 +203,41 @@ async fn main {
   assert_false(named_lines[0].contains("\"rows\":"))
   assert_true(named_lines[1].contains("\"row\":2"))
   assert_true(named_lines[1].contains("\"Supplier SKU\":\"SKU-042\""))
+  let inbox = directory + "/submission inbox"
+  @fs.mkdir(inbox)
+  @fs.mkdir(inbox + "/nested")
+  let inbox_template = inbox + "/approved.xlsx"
+  @fs.write_file(inbox_template, @fs.read_file(approved))
+  @fs.write_file(inbox + "/01-bad.xlsx", "not a workbook")
+  @fs.write_file(inbox + "/02-good.XLSX", good_bytes)
+  @fs.write_file(inbox + "/~$temp.xlsx", "lock")
+  @fs.write_file(inbox + "/notes.txt", "unrelated")
+  @fs.write_file(inbox + "/nested/ignored.xlsx", good_bytes)
+  let directory_args = [
+    "run", "--target", target, "cmd/main", "--", "verify", "--header-row", "1", "--submission-dir",
+  ]
+  let batch_dir = @shell.Cmd(
+    moon,
+    directory_args + [inbox, inbox_template, "Quote"],
+  ).output(timeout_ms=180000)
+  assert_eq(batch_dir.exit_code(), 2, msg=batch_dir.stderr())
+  let dir_lines = batch_dir.stdout().trim().split("\n").to_array()
+  assert_eq(dir_lines.length(), 2)
+  assert_true(
+    dir_lines[0].contains("01-bad.xlsx") && dir_lines[0].contains("\"error\":"),
+  )
+  assert_true(
+    dir_lines[1].contains("02-good.XLSX") &&
+    dir_lines[1].contains("\"findings\":[]"),
+  )
+  let empty_dir = directory + "/empty"
+  @fs.mkdir(empty_dir)
+  let empty_run = @shell.Cmd(
+    moon,
+    directory_args + [empty_dir, approved, "Quote"],
+  ).output(timeout_ms=180000)
+  assert_eq(empty_run.exit_code(), 2, msg=empty_run.stderr())
+  assert_true(empty_run.stdout().is_empty())
   println("Demo files: " + directory)
   println(policy.stdout())
   println(exported.stdout())

@@ -68,7 +68,7 @@ priv enum ExportFormat {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] [--submission-dir DIR] TEMPLATE.xlsx SHEET [SUBMISSION.xlsx ...]\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
   guard args.get(1) is Some(mode) &&
     (mode == "describe" || mode == "verify" || mode == "compare") else {
     fail(usage)
@@ -78,6 +78,7 @@ async fn run() -> Int32 {
   let mut export_format = Diagnostics
   let mut skip_empty_rows = false
   let mut unique_by = None
+  let mut submission_dir = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
       "--header-row" => {
@@ -116,6 +117,15 @@ async fn run() -> Int32 {
         unique_by = Some(label)
         offset += 2
       }
+      "--submission-dir" => {
+        guard mode == "verify" &&
+          submission_dir is None &&
+          args.get(offset + 1) is Some(directory) else {
+          fail("Supply --submission-dir DIR once in verify mode")
+        }
+        submission_dir = Some(directory)
+        offset += 2
+      }
       "--" => {
         offset += 1
         break
@@ -137,7 +147,10 @@ async fn run() -> Int32 {
     return if comparison.changes.is_empty() { 0 } else { 1 }
   }
   guard (mode == "describe" && remaining == 2) ||
-    (mode == "verify" && remaining >= 3) else {
+    (
+      mode == "verify" &&
+      (if submission_dir is Some(_) { remaining == 2 } else { remaining >= 3 })
+    ) else {
     fail(usage)
   }
   let template = read_template(args[offset], args[offset + 1], header_row)
@@ -146,9 +159,29 @@ async fn run() -> Int32 {
     @stdio.stdout.write(ToJson::to_json(summary).stringify() + "\n")
     return 0
   }
+  let (paths, template_realpath) = match submission_dir {
+    Some(directory) => {
+      let files = @fs.readdir(directory, include_hidden=false, sort=true)
+        .filter(name => {
+          !name.has_prefix("~$") && name.to_lower().has_suffix(".xlsx")
+        })
+        .map(name => directory + "/" + name)
+      (files, Some(@fs.realpath(args[offset])))
+    }
+    None => (args[offset + 2:].to_owned(), None)
+  }
   let mut exit_code = 0
-  for path in args[offset + 2:] {
+  let mut reported = false
+  for path in paths {
     let report = try {
+      if template_realpath is Some(approved_path) {
+        guard @fs.kind(path, follow_symlink=false) is Regular else {
+          fail("Expected a regular XLSX file in the submissions directory")
+        }
+        if @fs.realpath(path) == approved_path {
+          continue
+        }
+      }
       let bytes = read_workbook(path)
       let (findings, accepted) = match export_format {
         Rows =>
@@ -220,7 +253,9 @@ async fn run() -> Int32 {
       }
     }
     @stdio.stdout.write(report.stringify() + "\n")
+    reported = true
   }
+  guard reported else { fail("No XLSX submissions found in the directory") }
   exit_code
 }
 

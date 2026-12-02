@@ -18,6 +18,18 @@ and 2 means an input could not be verified. The batch continues after an unreada
 submission. Template errors end the batch. Findings identify the sheet, cell,
 reason code and expected rule without including submitted cell values.
 
+For a folder of returned forms, choose `--submission-dir` in place of explicit
+submission paths:
+
+```sh
+moon run --target wasm cmd/main -- verify --submission-dir ./inbox --header-row 1 approved.xlsx Quote
+```
+
+The command scans one directory in deterministic filename order. It matches
+`.xlsx` without regard to case and skips hidden entries, Excel lock files and
+the approved template itself. Matching nonregular entries and unreadable
+workbooks produce individual errors. An empty selection exits with status 2.
+
 Add `--include-values` to pass accepted data to an import pipeline:
 
 ```sh
