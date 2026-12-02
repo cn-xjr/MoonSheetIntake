@@ -68,10 +68,18 @@ priv enum ExportFormat {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--unique-by HEADER] [--include-values | --include-rows] [--skip-empty-rows] [--reject-uncovered] [--submission-dir DIR] TEMPLATE.xlsx SHEET [SUBMISSION.xlsx ...]\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET\n       sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET"
+  if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
+    @stdio.stdout.write(command_usage("") + "\n")
+    return 0
+  }
   guard args.get(1) is Some(mode) &&
     (mode == "describe" || mode == "verify" || mode == "compare") else {
-    fail(usage)
+    fail(command_usage(""))
+  }
+  let usage = command_usage(mode)
+  if args.length() == 3 && (args[2] == "--help" || args[2] == "-h") {
+    @stdio.stdout.write(usage + "\n")
+    return 0
   }
   let mut offset = 2
   let mut header_row = None

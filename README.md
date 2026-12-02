@@ -7,6 +7,9 @@ other fixed-layout submissions before importing their values.
 ## Validate a batch
 
 Install MoonBit 1.0.0-rc1 and run the CLI from a source checkout.
+Run `moon run --target wasm cmd/main -- --help` to see commands, or append
+`verify --help`, `describe --help`, or `compare --help` after the separator
+for command options and exit statuses.
 
 ```sh
 moon run --target wasm cmd/main -- verify --header-row 1 approved.xlsx Quote returned-a.xlsx returned-b.xlsx

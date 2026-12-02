@@ -91,6 +91,20 @@ async fn main {
 
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
   let target = @env.args().get(1).unwrap_or("wasm")
+  let cli = ["run", "--target", target, "cmd/main", "--"]
+  let help = @shell.Cmd(moon, cli + ["--help"]).output(timeout_ms=180000)
+  assert_eq(help.exit_code(), 0, msg=help.stderr())
+  assert_true(help.stdout().contains("<verify|describe|compare>"))
+  let verify_help = @shell.Cmd(moon, cli + ["verify", "--help"]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(verify_help.exit_code(), 0, msg=verify_help.stderr())
+  assert_true(verify_help.stdout().contains("--submission-dir"))
+  let invalid_command = @shell.Cmd(moon, cli + ["unknown", "--help"]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(invalid_command.exit_code(), 2)
+  assert_true(invalid_command.stdout().is_empty())
   let compare_args = [
     "run", "--target", target, "cmd/main", "--", "compare", "--header-row", "1",
   ]
