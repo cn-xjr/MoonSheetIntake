@@ -1,0 +1,10 @@
+import {
+  "cn-xjr/moonsheetintake" @intake,
+  "moonbitlang/async/fs",
+  "moonbitlang/async/stdio",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "+wasm+native"

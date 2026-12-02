@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "cn-xjr/moonsheetintake"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compile_template(BytesView, String) -> Template raise
+
+pub fn validate_submission(Template, BytesView) -> Array[Finding] raise
+
+// Errors
+pub(all) suberror IntakeError {
+  InvalidTemplate(String)
+}
+
+// Types and methods
+#derive(@json.ToJson)
+pub(all) struct Finding {
+  sheet : String
+  cell : String
+  code : String
+  expected : String
+}
+
+pub struct Template {
+  // private fields
+}
+
+// Type aliases
+
+// Traits

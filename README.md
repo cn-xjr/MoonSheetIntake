@@ -1,0 +1,54 @@
+# MoonSheetIntake · 回表验收
+
+Validate returned XLSX forms against cell rules in the approved workbook.
+The library and CLI help teams check supplier quotes, registration sheets and
+other fixed-layout submissions before importing their values.
+
+## Validate a batch
+
+Install MoonBit 1.0.0-rc1 and run the CLI from a source checkout.
+
+```sh
+moon run --target wasm cmd/main -- verify approved.xlsx Quote returned-a.xlsx returned-b.xlsx
+```
+
+The command emits one JSON line per submission in argument order. Exit status
+0 means all submissions pass, 1 means a submission violates an approved rule,
+and 2 means an input could not be verified. The batch continues after an unreadable
+submission. Template errors end the batch. Findings identify the sheet, cell,
+reason code and expected rule without including submitted cell values.
+
+```sh
+moon run scripts/demo.mbtx wasm
+```
+
+The demo generates XLSX files for a supplier quote, checks a valid submission
+and identifies a wrong currency and out-of-range quantity in another.
+A damaged file between submissions exercises batch recovery.
+
+## Library
+
+Import `cn-xjr/moonsheetintake` from the checkout in a Moon workspace.
+`compile_template(bytes, sheet)` returns an opaque Template from approved XLSX
+bytes. Pass it to `validate_submission(template, bytes)` for each returned
+workbook. The result contains findings in stable cell-address order. Template
+rules are loaded once and submission validation metadata has no bearing on the result.
+
+The first release takes one worksheet with fixed cell addresses. It supports
+literal dropdown lists matched exactly, inclusive 32-bit integer ranges, the
+Excel blank policy, and space-separated A1 ranges with up to 100,000 covered
+cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,
+dynamic lists, overlapping ranges, malformed files and rules outside the supported
+coordinate limits fail with a diagnostic. Formulas in submitted input cells are
+reported for manual review. Use matching sheet names and layouts for returned files.
+
+The build matrix covers the library on Wasm, Wasm-GC, JavaScript and native,
+and the CLI on Wasm plus native on Linux and macOS.
+
+## Sources
+
+Apache-2.0. Workbook I/O and coordinates use [mbtexcel](https://github.com/moonbitlang/office.mbt)
+0.4.0. Filesystem and process I/O use [moonbitlang/async](https://github.com/moonbitlang/async)
+0.22.9. Both dependencies use Apache-2.0. The demo creates fictional commercial
+data using these libraries. The workflow addresses pasted values bypassing
+Excel's validation prompts. [Microsoft data validation guidance](https://support.microsoft.com/en-gb/excel/display-or-hide-circles-around-invalid-data)

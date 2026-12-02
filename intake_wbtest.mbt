@@ -1,0 +1,88 @@
+///|
+fn approved_workbook() -> @xlsx.Workbook raise {
+  let book = @xlsx.Workbook::new()
+  let sheet = book.add_sheet("Quote")
+  sheet.add_data_validation_list("A2:A3", ["USD", "EUR"], allow_blank=false)
+  let range = @xlsx.DataValidation::new(true)
+  range.set_sqref("B2:B3")
+  range.set_range(IntValue(1), IntValue(100), Whole, Between)
+  sheet.add_data_validation(range)
+  book
+}
+
+///|
+test "approved rules survive XLSX roundtrip and ignore submitted rules" {
+  let approved = approved_workbook()
+  let template = compile_template(@xlsx.write(approved)[:], "Quote")
+  let returned = @xlsx.Workbook::new()
+  let sheet = returned.add_sheet("Quote")
+  sheet.add_data_validation_list("A2:A3", ["USD", "JPY"], allow_blank=true)
+  sheet.set_cell("A2", "JPY")
+  sheet.set_cell_value("B2", Numeric(100.0))
+  sheet.set_cell_value("B3", Numeric(1.5))
+  let bytes = @xlsx.write(returned)
+  let findings = validate_submission(template, bytes[:])
+  assert_eq(findings.map(f => f.cell + "/" + f.code), [
+    "A2/invalid_value", "A3/required", "B3/invalid_value",
+  ])
+  assert_eq(
+    findings.map(f => ToJson::to_json(f)),
+    validate_submission(template, bytes[:]).map(f => ToJson::to_json(f)),
+  )
+  sheet.set_cell("A2", "USD")
+  sheet.set_cell("A3", "EUR")
+  sheet.set_cell_value("B3", Numeric(1.0))
+  assert_true(
+    validate_submission(template, @xlsx.write(returned)[:]).is_empty(),
+  )
+}
+
+///|
+test "reject unsupported dropdown sources and overlapping ranges" {
+  let workbook = @xlsx.Workbook::new()
+  let sheet = workbook.add_sheet("Quote")
+  sheet.add_data_validation_list("D4", ["=NamedList"])
+  let unsupported = try {
+    ignore(compile_template(@xlsx.write(workbook)[:], "Quote"))
+    false
+  } catch {
+    InvalidTemplate(message) => message.contains("literal dropdown")
+    _ => false
+  }
+  assert_true(unsupported)
+  let overlapping = approved_workbook()
+  overlapping.add_data_validation_list("Quote", "A3", ["USD"])
+  let rejected = try {
+    ignore(compile_template(@xlsx.write(overlapping)[:], "Quote"))
+    false
+  } catch {
+    InvalidTemplate(message) => message.contains("Overlapping")
+    _ => false
+  }
+  assert_true(rejected)
+}
+
+///|
+test "malformed workbook, missing sheet and formulas remain distinguishable" {
+  let template = compile_template(@xlsx.write(approved_workbook())[:], "Quote")
+  let malformed = try {
+    ignore(validate_submission(template, b"broken"[:]))
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(malformed)
+  let book = @xlsx.Workbook::new()
+  book.add_sheet("Other") |> ignore
+  assert_eq(
+    validate_submission(template, @xlsx.write(book)[:])[0].code,
+    "missing_sheet",
+  )
+  let sheet = book.add_sheet("Quote")
+  sheet.set_cell_formula("A2", "\"USD\"", value="USD")
+  sheet.set_cell("A3", "USD")
+  assert_eq(
+    validate_submission(template, @xlsx.write(book)[:])[0].code,
+    "formula_not_supported",
+  )
+}

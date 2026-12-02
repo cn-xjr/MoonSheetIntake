@@ -1,0 +1,55 @@
+----
+import {
+  "moonbitlang/mbtexcel@0.4.0/xlsx",
+  "moonbitlang/async@0.22.9",
+  "moonbitlang/async@0.22.9/fs",
+  "moonbitlang/async@0.22.9/shell",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+async fn main {
+  let directory = @fs.realpath(@fs.tmpdir(prefix="sheetintake-quote"))
+  let approved = directory + "/approved.xlsx"
+  let good = directory + "/valid-quote.xlsx"
+  let bad = directory + "/incorrect-quote.xlsx"
+  let damaged = directory + "/damaged.xlsx"
+  let book = @xlsx.Workbook::new()
+  let sheet = book.add_sheet("Quote")
+  sheet.set_cell("A1", "Currency")
+  sheet.set_cell("B1", "Quantity")
+  sheet.add_data_validation_list("A2", ["USD", "EUR"], allow_blank=false)
+  let quantity = @xlsx.DataValidation::new(false)
+  quantity.set_sqref("B2")
+  quantity.set_range(IntValue(1), IntValue(500), Whole, Between)
+  sheet.add_data_validation(quantity)
+  @fs.write_file(approved, @xlsx.write(book))
+  sheet.set_cell("A2", "EUR")
+  sheet.set_cell_value("B2", Numeric(50.0))
+  @fs.write_file(good, @xlsx.write(book))
+  sheet.set_cell("A2", "JPY")
+  sheet.set_cell_value("B2", Numeric(501.0))
+  @fs.write_file(bad, @xlsx.write(book))
+  @fs.write_file(damaged, "invalid workbook")
+
+  let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
+  let target = @env.args().get(1).unwrap_or("wasm")
+  let args = [
+    "run", "--target", target, "cmd/main", "--", "verify", approved, "Quote",
+  ]
+  let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
+  assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let invalid = @shell.Cmd(moon, args + [bad]).output(timeout_ms=180000)
+  assert_eq(invalid.exit_code(), 1, msg=invalid.stderr())
+  assert_true(invalid.stdout().contains("\"cell\":\"A2\""))
+  assert_true(invalid.stdout().contains("\"cell\":\"B2\""))
+  let batch = @shell.Cmd(moon, args + [bad, damaged, good]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(batch.exit_code(), 2, msg=batch.stderr())
+  assert_true(batch.stdout().contains("\"error\":"))
+  assert_true(batch.stdout().contains("\"findings\":[]"))
+  println("Demo files: " + directory)
+  println(batch.stdout())
+}
