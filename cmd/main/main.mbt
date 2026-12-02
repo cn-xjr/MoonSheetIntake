@@ -27,26 +27,37 @@ async fn read_workbook(path : String) -> Bytes {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  guard args.length() >= 5 && args[1] == "verify" else {
-    fail(
-      "Usage: sheetintake verify [--header-row N] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...",
-    )
-  }
-  let (offset, header_row) = if args[2] == "--header-row" {
-    guard args.length() >= 7 else {
-      fail("--header-row N requires XLSX paths and a sheet")
+  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ..."
+  guard args.get(1) is Some("verify") else { fail(usage) }
+  let mut offset = 2
+  let mut header_row = None
+  let mut include_values = false
+  while args.get(offset) is Some(option) && option.has_prefix("--") {
+    match option {
+      "--header-row" => {
+        guard header_row is None && args.get(offset + 1) is Some(row) else {
+          fail("Supply --header-row N once")
+        }
+        header_row = Some(
+          @string.parse_int(row) catch {
+            _ => fail("--header-row must be an integer")
+          },
+        )
+        offset += 2
+      }
+      "--include-values" => {
+        guard !include_values else { fail("Supply --include-values once") }
+        include_values = true
+        offset += 1
+      }
+      "--" => {
+        offset += 1
+        break
+      }
+      _ => fail("Unknown option " + option + "\n" + usage)
     }
-    (
-      4,
-      Some(
-        @string.parse_int(args[3]) catch {
-          _ => fail("--header-row must be an integer")
-        },
-      ),
-    )
-  } else {
-    (2, None)
   }
+  guard args.length() - offset >= 3 else { fail(usage) }
   let template = @intake.compile_template(
     read_workbook(args[offset])[:],
     args[offset + 1],
@@ -63,17 +74,26 @@ async fn run() -> Int32 {
   let mut exit_code = 0
   for path in args[offset + 2:] {
     let report = try {
-      let findings = @intake.validate_submission(
-        template,
-        read_workbook(path)[:],
-      )
+      let bytes = read_workbook(path)
+      let (findings, accepted) = if include_values {
+        match @intake.inspect_submission(template, bytes[:]) {
+          Accepted(cells) => ([], Some(cells))
+          Rejected(findings) => (findings, None)
+        }
+      } else {
+        (@intake.validate_submission(template, bytes[:]), None)
+      }
       if !findings.is_empty() {
         exit_code = exit_code.max(1)
       }
-      Json::object({
+      let fields : Map[String, Json] = {
         "file": Json::string(path),
         "findings": Json::array(findings.map(item => ToJson::to_json(item))),
-      })
+      }
+      if accepted is Some(cells) {
+        fields["values"] = Json::array(cells.map(item => ToJson::to_json(item)))
+      }
+      Json::object(fields)
     } catch {
       error => {
         exit_code = 2

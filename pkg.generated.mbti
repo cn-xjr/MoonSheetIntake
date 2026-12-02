@@ -8,6 +8,8 @@ import {
 // Values
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
 
+pub fn inspect_submission(Template, BytesView) -> Submission raise
+
 pub fn validate_submission(Template, BytesView) -> Array[Finding] raise
 
 // Errors
@@ -17,11 +19,29 @@ pub(all) suberror IntakeError {
 
 // Types and methods
 #derive(@json.ToJson)
+pub(all) struct AcceptedCell {
+  cell : String
+  value : AcceptedValue
+}
+
+pub(all) enum AcceptedValue {
+  Blank
+  Text(String)
+  NumberValue(Double)
+}
+pub impl @json.ToJson for AcceptedValue
+
+#derive(@json.ToJson)
 pub(all) struct Finding {
   sheet : String
   cell : String
   code : String
   expected : String
+}
+
+pub(all) enum Submission {
+  Accepted(Array[AcceptedCell])
+  Rejected(Array[Finding])
 }
 
 pub struct Template {

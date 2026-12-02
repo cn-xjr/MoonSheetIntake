@@ -18,6 +18,18 @@ and 2 means an input could not be verified. The batch continues after an unreada
 submission. Template errors end the batch. Findings identify the sheet, cell,
 reason code and expected rule without including submitted cell values.
 
+Add `--include-values` to pass accepted data to an import pipeline:
+
+```sh
+moon run --target wasm cmd/main -- verify --include-values --header-row 1 approved.xlsx Quote returned-a.xlsx
+```
+
+Each passing JSON line gains a `values` array of `{"cell":"A2","value":"EUR"}`
+entries. Only rule-covered cells are exported, in stable address order. Stored
+numbers are JSON numbers, missing cells are `null`, and text stays text.
+Rejected or unreadable submissions have no `values` field. Treat opt-in output
+as submitted data when storing or routing it.
+
 ```sh
 moon run scripts/demo.mbtx wasm
 ```
@@ -34,6 +46,8 @@ Import `cn-xjr/moonsheetintake` from the checkout in a Moon workspace.
 bytes. Pass it to `validate_submission(template, bytes)` for each returned
 workbook. The result contains findings in stable cell-address order. Template
 rules are loaded once and submission validation metadata has no bearing on the result.
+Use `inspect_submission(template, bytes)` to receive typed cells for a passing
+submission or findings for a rejected one. Both APIs use the same rule checks.
 
 The first release takes one worksheet with fixed cell addresses. It supports
 dropdown lists matched exactly, static numeric comparisons, the

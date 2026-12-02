@@ -168,37 +168,32 @@ fn Constraint::expected(self : Constraint) -> String {
 }
 
 ///|
-fn Rule::check(self : Rule, cell : @xlsx.CellValue?) -> String? {
+fn Rule::check(
+  self : Rule,
+  cell : @xlsx.CellValue?,
+) -> Result[AcceptedValue, String] {
   match cell {
     None | Some(String("")) =>
       if self.allow_blank {
-        None
+        Ok(if cell is None { Blank } else { Text("") })
       } else {
-        Some("required")
+        Err("required")
       }
-    Some(value) => {
-      let accepted = match (self.constraint, value) {
-        (Options(options), String(text)) => options.contains(text)
-        (Number(whole, rule), Numeric(number)) =>
-          !number.is_nan() &&
-          !number.is_inf() &&
-          (
-            !whole ||
-            (
-              number >= -2147483648.0 &&
-              number <= 2147483647.0 &&
-              number == number.to_int().to_double()
-            )
-          ) &&
-          rule.accepts(number)
-        _ => false
-      }
-      if accepted {
-        None
-      } else {
-        Some("invalid_value")
-      }
-    }
+    Some(String(text)) if self.constraint is Options(options) &&
+      options.contains(text) => Ok(Text(text))
+    Some(Numeric(number)) if self.constraint is Number(whole, rule) &&
+      !number.is_nan() &&
+      !number.is_inf() &&
+      (
+        !whole ||
+        (
+          number >= -2147483648.0 &&
+          number <= 2147483647.0 &&
+          number == number.to_int().to_double()
+        )
+      ) &&
+      rule.accepts(number) => Ok(NumberValue(number))
+    _ => Err("invalid_value")
   }
 }
 
@@ -208,6 +203,15 @@ fn Rule::check(self : Rule, cell : @xlsx.CellValue?) -> String? {
 pub fn validate_submission(
   template : Template,
   bytes : BytesView,
+) -> Array[Finding] raise {
+  evaluate_submission(template, bytes)
+}
+
+///|
+fn evaluate_submission(
+  template : Template,
+  bytes : BytesView,
+  accepted? : Array[AcceptedCell],
 ) -> Array[Finding] raise {
   let workbook = @xlsx.read(bytes)
   guard workbook.sheet(template.sheet) is Some(sheet) &&
@@ -238,18 +242,23 @@ pub fn validate_submission(
   }
   for rule in template.rules {
     let reference = rule.reference
-    let issue = if sheet.get_cell_formula(reference) is Some(_) {
-      Some("formula_not_supported")
+    let checked = if sheet.get_cell_formula(reference) is Some(_) {
+      Err("formula_not_supported")
     } else {
       rule.check(sheet.get_cell_value_raw(reference))
     }
-    if issue is Some(code) {
-      findings.push({
-        sheet: template.sheet,
-        cell: reference,
-        code,
-        expected: rule.constraint.expected(),
-      })
+    match checked {
+      Ok(value) =>
+        if accepted is Some(cells) {
+          cells.push({ cell: reference, value, })
+        }
+      Err(code) =>
+        findings.push({
+          sheet: template.sheet,
+          cell: reference,
+          code,
+          expected: rule.constraint.expected(),
+        })
     }
   }
   findings

@@ -67,6 +67,19 @@ async fn main {
   assert_eq(batch.exit_code(), 2, msg=batch.stderr())
   assert_true(batch.stdout().contains("\"error\":"))
   assert_true(batch.stdout().contains("\"findings\":[]"))
+  assert_false(batch.stdout().contains("\"values\":"))
+  let exported = @shell.Cmd(moon, [
+    "run", "--target", target, "cmd/main", "--", "verify", "--include-values", "--header-row",
+    "1", approved, "Quote", bad, damaged, good,
+  ]).output(timeout_ms=180000)
+  assert_eq(exported.exit_code(), 2, msg=exported.stderr())
+  let lines = exported.stdout().trim().split("\n").to_array()
+  assert_eq(lines.length(), 3)
+  assert_false(lines[0].contains("\"values\":"))
+  assert_false(lines[1].contains("\"values\":"))
+  assert_true(lines[2].contains("\"values\":"))
+  assert_true(lines[2].contains("\"value\":\"EUR\""))
+  assert_true(lines[2].contains("\"value\":19.95"))
   println("Demo files: " + directory)
-  println(batch.stdout())
+  println(exported.stdout())
 }
