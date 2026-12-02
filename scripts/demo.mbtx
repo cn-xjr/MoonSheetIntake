@@ -15,6 +15,7 @@ async fn main {
   let good = directory + "/valid-quote.xlsx"
   let bad = directory + "/incorrect-quote.xlsx"
   let damaged = directory + "/damaged.xlsx"
+  let calculated = directory + "/calculated-quote.xlsx"
   let book = @xlsx.Workbook::new()
   let sheet = book.add_sheet("Quote")
   sheet.set_cell("A1", "Currency")
@@ -53,6 +54,12 @@ async fn main {
   sheet.set_cell_value("C2", Numeric(0.0))
   sheet.set_cell("D2", "42")
   @fs.write_file(bad, @xlsx.write(book))
+  sheet.set_cell_formula_opts(
+    "C2",
+    "10",
+    opts=@xlsx.FormulaOpts::with_values(formula_type=Shared, range_ref="C2:D2"),
+  )
+  @fs.write_file(calculated, @xlsx.write(book))
   @fs.write_file(damaged, "invalid workbook")
 
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
@@ -78,6 +85,15 @@ async fn main {
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let formula_report = @shell.Cmd(moon, args + [calculated]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(formula_report.exit_code(), 1, msg=formula_report.stderr())
+  assert_true(
+    formula_report
+    .stdout()
+    .contains("\"cell\":\"D2\",\"code\":\"formula_not_supported\""),
+  )
   let invalid = @shell.Cmd(moon, args + [bad]).output(timeout_ms=180000)
   assert_eq(invalid.exit_code(), 1, msg=invalid.stderr())
   assert_true(invalid.stdout().contains("\"cell\":\"A2\""))

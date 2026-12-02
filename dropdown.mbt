@@ -24,6 +24,7 @@ fn dropdown_options(
   worksheet : @xlsx.Worksheet,
   formula : String,
   location : String,
+  formula_cache : Map[String, Array[CellArea]],
 ) -> Array[String] raise {
   if formula.has_prefix("\"") {
     guard formula.length() >= 2 && formula.has_suffix("\"") else {
@@ -81,10 +82,11 @@ fn dropdown_options(
     raise InvalidTemplate("Dropdown source exceeds 1024 cells at " + location)
   }
   let options : Array[String] = []
+  let output_areas = cache_formula_areas(sheet, formula_cache)
   for row in top..<=bottom {
     for column in left..<=right {
       let cell = @xlsx.coordinates_to_cell_name(column, row)
-      guard sheet.get_cell_formula(cell) is None &&
+      guard !is_formula_cell(sheet, output_areas, column, row) &&
         sheet.get_cell_value_raw(cell) is Some(String(option)) &&
         !option.is_empty() else {
         raise InvalidTemplate(

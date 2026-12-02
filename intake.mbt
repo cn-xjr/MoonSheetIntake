@@ -13,6 +13,8 @@ priv enum Constraint {
 ///|
 priv struct Rule {
   reference : String
+  column : Int32
+  row : Int32
   allow_blank : Bool
   constraint : Constraint
 }
@@ -39,13 +41,22 @@ fn compile_constraint(
   workbook : @xlsx.Workbook,
   worksheet : @xlsx.Worksheet,
   rule : @xlsx.DataValidation,
+  formula_cache : Map[String, Array[CellArea]],
 ) -> Constraint raise {
   match (rule.validation_type, rule.operator) {
     ("list", _) => {
       guard rule.formula2.is_empty() else {
         raise InvalidTemplate("Unexpected second list operand at " + rule.sqref)
       }
-      Options(dropdown_options(workbook, worksheet, rule.formula1, rule.sqref))
+      Options(
+        dropdown_options(
+          workbook,
+          worksheet,
+          rule.formula1,
+          rule.sqref,
+          formula_cache,
+        ),
+      )
     }
     ("whole" | "decimal", _) => {
       let whole = rule.validation_type == "whole"
@@ -89,25 +100,19 @@ pub fn compile_template(
   let regions : Array[RuleRegion] = []
   let seen : Map[String, Unit] = Map([])
   let columns : Map[Int32, Unit] = Map([])
+  let formula_cache : Map[String, Array[CellArea]] = Map([])
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
     raise InvalidTemplate("Header row is outside XLSX limits")
   }
   for definition in worksheet.get_data_validations() {
-    let constraint = compile_constraint(workbook, worksheet, definition)
+    let constraint = compile_constraint(
+      workbook, worksheet, definition, formula_cache,
+    )
     for block in definition.sqref.split(" ") {
       if block.is_empty() {
         continue
       }
-      let (first, last) = match block.split(":").to_array() {
-        [one] => (one.to_owned(), one.to_owned())
-        [lo, hi] => (lo.to_owned(), hi.to_owned())
-        _ => raise InvalidTemplate("Malformed range " + block.to_owned())
-      }
-      let (left, top) = bounds(first)
-      let (right, bottom) = bounds(last)
-      guard left <= right && top <= bottom else {
-        raise InvalidTemplate("Reversed range " + block.to_owned())
-      }
+      let { left, top, right, bottom, } = parse_area(block.to_owned())
       if header_row is Some(row) && top <= row && row <= bottom {
         raise InvalidTemplate(
           "Validation range includes the header row at " + block.to_owned(),
@@ -140,6 +145,8 @@ pub fn compile_template(
           seen[reference] = ()
           rules.push({
             reference,
+            column,
+            row,
             allow_blank: definition.allow_blank,
             constraint,
           })
@@ -164,12 +171,13 @@ pub fn compile_template(
   })
   let headers : Array[(String, String)] = []
   if header_row is Some(row) {
+    let output_areas = cache_formula_areas(worksheet, formula_cache)
     let sorted = columns.keys().to_array()
     sorted.sort()
     let labels : Map[String, Unit] = Map([])
     for column in sorted {
       let cell = @xlsx.coordinates_to_cell_name(column, row)
-      guard worksheet.get_cell_formula(cell) is None &&
+      guard !is_formula_cell(worksheet, output_areas, column, row) &&
         worksheet.get_cell_value_raw(cell) is Some(String(label)) &&
         !label.trim().is_empty() else {
         raise InvalidTemplate("Expected a literal column header at " + cell)
@@ -268,8 +276,10 @@ fn evaluate_submission(
     ]
   }
   let findings : Array[Finding] = []
+  let output_areas = formula_output_areas(sheet)
   for (cell, label) in template.headers {
-    if sheet.get_cell_formula(cell) is Some(_) ||
+    let (column, row) = bounds(cell)
+    if is_formula_cell(sheet, output_areas, column, row) ||
       !(sheet.get_cell_value_raw(cell) is Some(String(value)) && value == label) {
       findings.push({
         sheet: template.sheet,
@@ -284,7 +294,7 @@ fn evaluate_submission(
   }
   for rule in template.rules {
     let reference = rule.reference
-    let checked = if sheet.get_cell_formula(reference) is Some(_) {
+    let checked = if is_formula_cell(sheet, output_areas, rule.column, rule.row) {
       Err("formula_not_supported")
     } else {
       rule.check(sheet.get_cell_value_raw(reference))

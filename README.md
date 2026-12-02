@@ -70,7 +70,10 @@ Excel blank policy, and space-separated A1 ranges with up to 100,000 covered
 cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,
 overlapping ranges, malformed files and rules outside the supported
 coordinate limits fail with a diagnostic. Formulas in submitted input cells are
-reported for manual review. Use matching sheet names and layouts for returned files.
+reported for manual review, including shared formula followers with no local
+formula text and cells in array output ranges with a stored master formula.
+Bound headers and dropdown dictionary cells must also be literal.
+Use matching sheet names and layouts for returned files.
 
 Dropdown options can be inline text or come from a fixed absolute A1 source
 in the approved workbook, such as `$D$2:$D$8` or `'Allowed Currencies'!$A$1:$A$2`.
