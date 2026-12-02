@@ -65,6 +65,12 @@ and identifies a wrong currency, out-of-range quantity, zero unit price and shor
 after the returned workbook adds that currency to its local dictionary.
 A damaged file between submissions exercises batch recovery.
 
+The library and CLI cap XLSX input at 16 MB compressed, 64 MB total expanded,
+16 MB per archive entry, 4,096 entries, 64 sheets, and 500,000 materialized
+cells per workbook. The XLSX reader also applies its parser limits. A workbook
+that exceeds a limit produces an error. Batch verification continues with the
+next workbook.
+
 ## Review the approved policy
 
 ```sh

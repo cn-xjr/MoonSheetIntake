@@ -1,6 +1,7 @@
 ///|
 pub(all) suberror IntakeError {
   InvalidTemplate(String)
+  WorkbookLimitExceeded(kind~ : String, limit~ : Int32, actual~ : Int32)
 }
 
 ///|
@@ -93,7 +94,7 @@ pub fn compile_template(
   sheet : String,
   header_row? : Int32,
 ) -> Template raise {
-  let workbook = @xlsx.read(bytes)
+  let workbook = read_intake_workbook(bytes)
   guard workbook.sheet(sheet) is Some(worksheet) else {
     raise InvalidTemplate("Missing template sheet " + sheet)
   }
@@ -297,7 +298,7 @@ fn evaluate_submission(
     Some(label) => key_column(template, label)
     None => 0
   }
-  let workbook = @xlsx.read(bytes)
+  let workbook = read_intake_workbook(bytes)
   guard workbook.sheet(template.sheet) is Some(sheet) &&
     sheet.name() == template.sheet else {
     return [

@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub const MAX_WORKBOOK_BYTES : Int32 = 16_000_000
+
 pub fn compare_templates(Template, Template) -> TemplateDiff
 
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
@@ -21,6 +23,7 @@ pub fn validate_submission(Template, BytesView, skip_empty_rows? : Bool, unique_
 // Errors
 pub(all) suberror IntakeError {
   InvalidTemplate(String)
+  WorkbookLimitExceeded(kind~ : String, limit~ : Int32, actual~ : Int32)
 }
 
 // Types and methods

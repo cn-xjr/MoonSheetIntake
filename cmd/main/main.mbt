@@ -11,17 +11,34 @@ fn exit_process(code : Int32) -> Unit = "moonbitlang/async" "runtime/exit"
 async fn read_workbook(path : String) -> Bytes {
   let file = @fs.open(path, mode=ReadOnly)
   defer file.close()
-  guard file.kind() is Regular && file.size() <= 16_000_000L else {
+  guard file.kind() is Regular &&
+    file.size() <= @intake.MAX_WORKBOOK_BYTES.to_int64() else {
     fail("Expected a regular XLSX file of up to 16 MB")
   }
   let buffer = Buffer()
   while file.read_some(max_len=65_536) is Some(chunk) {
-    if buffer.length() + chunk.length() > 16_000_000 {
+    if buffer.length() + chunk.length() > @intake.MAX_WORKBOOK_BYTES {
       fail("Workbook exceeds 16 MB")
     }
     buffer.write_bytesview(chunk)
   }
   buffer.to_bytes()
+}
+
+///|
+fn intake_error_text(error : Error) -> String {
+  match error {
+    @intake.WorkbookLimitExceeded(kind~, limit~, actual~) =>
+      "XLSX workbook exceeds the " +
+      kind +
+      " limit (" +
+      actual.to_string() +
+      " > " +
+      limit.to_string() +
+      ")"
+    @intake.InvalidTemplate(message) => message
+    _ => error.to_string()
+  }
 }
 
 ///|
@@ -33,7 +50,10 @@ async fn read_template(
   @intake.compile_template(read_workbook(path)[:], sheet, header_row?) catch {
     error =>
       fail(
-        "Template " + Json::string(path).stringify() + ": " + error.to_string(),
+        "Template " +
+        Json::string(path).stringify() +
+        ": " +
+        intake_error_text(error),
       )
   }
 }
@@ -195,7 +215,7 @@ async fn run() -> Int32 {
         exit_code = 2
         Json::object({
           "file": Json::string(path),
-          "error": Json::string(error.to_string()),
+          "error": Json::string(intake_error_text(error)),
         })
       }
     }

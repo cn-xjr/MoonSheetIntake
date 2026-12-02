@@ -15,6 +15,7 @@ async fn main {
   let good = directory + "/valid-quote.xlsx"
   let bad = directory + "/incorrect-quote.xlsx"
   let damaged = directory + "/damaged.xlsx"
+  let over_budget = directory + "/over-budget.xlsx"
   let calculated = directory + "/calculated-quote.xlsx"
   let merged = directory + "/merged-quote.xlsx"
   let reserved = directory + "/approved-with-reserved-row.xlsx"
@@ -58,6 +59,11 @@ async fn main {
   sheet.set_cell("D2", "SKU-042")
   let good_bytes = @xlsx.write(book)
   @fs.write_file(good, good_bytes)
+  let many_sheets = @xlsx.read(good_bytes[:])
+  for number in 3..<=65 {
+    ignore(many_sheets.add_sheet("Sheet" + number.to_string()))
+  }
+  @fs.write_file(over_budget, @xlsx.write(many_sheets))
   let duplicate_book = @xlsx.read(good_bytes[:])
   duplicate_book.sheet("Quote").unwrap().set_cell("A3", "EUR")
   @fs.write_file(duplicate, @xlsx.write(duplicate_book))
@@ -123,6 +129,14 @@ async fn main {
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let limited = @shell.Cmd(moon, args + [over_budget, good]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(limited.exit_code(), 2, msg=limited.stderr())
+  let limit_lines = limited.stdout().trim().split("\n").to_array()
+  assert_eq(limit_lines.length(), 2)
+  assert_true(limit_lines[0].contains("65 > 64"))
+  assert_true(limit_lines[1].contains("\"findings\":[]"))
   let keyed = @shell.Cmd(moon, [
     "run", "--target", target, "cmd/main", "--", "verify", "--skip-empty-rows", "--header-row",
     "1", "--unique-by", "Currency", reserved, "Quote", duplicate,
