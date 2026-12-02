@@ -27,8 +27,10 @@ async fn read_workbook(path : String) -> Bytes {
 ///|
 async fn run() -> Int32 {
   let args = @env.args()
-  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ..."
-  guard args.get(1) is Some("verify") else { fail(usage) }
+  let usage = "Usage: sheetintake verify [--header-row N] [--include-values] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...\n       sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET"
+  guard args.get(1) is Some(mode) && (mode == "describe" || mode == "verify") else {
+    fail(usage)
+  }
   let mut offset = 2
   let mut header_row = None
   let mut include_values = false
@@ -46,6 +48,9 @@ async fn run() -> Int32 {
         offset += 2
       }
       "--include-values" => {
+        guard mode == "verify" else {
+          fail("--include-values requires verify mode")
+        }
         guard !include_values else { fail("Supply --include-values once") }
         include_values = true
         offset += 1
@@ -57,7 +62,11 @@ async fn run() -> Int32 {
       _ => fail("Unknown option " + option + "\n" + usage)
     }
   }
-  guard args.length() - offset >= 3 else { fail(usage) }
+  let remaining = args.length() - offset
+  guard (mode == "describe" && remaining == 2) ||
+    (mode == "verify" && remaining >= 3) else {
+    fail(usage)
+  }
   let template = @intake.compile_template(
     read_workbook(args[offset])[:],
     args[offset + 1],
@@ -70,6 +79,11 @@ async fn run() -> Int32 {
         ": " +
         error.to_string(),
       )
+  }
+  if mode == "describe" {
+    let summary = @intake.describe_template(template)
+    @stdio.stdout.write(ToJson::to_json(summary).stringify() + "\n")
+    return 0
   }
   let mut exit_code = 0
   for path in args[offset + 2:] {

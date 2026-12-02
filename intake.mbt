@@ -21,6 +21,7 @@ priv struct Rule {
 pub struct Template {
   priv sheet : String
   priv rules : Array[Rule]
+  priv regions : Array[RuleRegion]
   priv headers : Array[(String, String)]
 }
 
@@ -85,6 +86,7 @@ pub fn compile_template(
     raise InvalidTemplate("Missing template sheet " + sheet)
   }
   let rules : Array[Rule] = []
+  let regions : Array[RuleRegion] = []
   let seen : Map[String, Unit] = Map([])
   let columns : Map[Int32, Unit] = Map([])
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
@@ -115,6 +117,19 @@ pub fn compile_template(
       guard count + rules.length().to_int64() <= 100_000L else {
         raise InvalidTemplate("Template exceeds 100000 validated cells")
       }
+      let start = @xlsx.coordinates_to_cell_name(left, top)
+      let end = @xlsx.coordinates_to_cell_name(right, bottom)
+      regions.push({
+        range: if start == end {
+          start
+        } else {
+          start + ":" + end
+        },
+        first_row: top,
+        first_column: left,
+        allow_blank: definition.allow_blank,
+        constraint,
+      })
       for row in top..<=bottom {
         for column in left..<=right {
           columns[column] = ()
@@ -139,6 +154,14 @@ pub fn compile_template(
     raise InvalidTemplate("No supported validation rules on sheet " + sheet)
   }
   rules.sort_by((a, b) => a.reference.compare(b.reference))
+  regions.sort_by((a, b) => {
+    let row_order = a.first_row.compare(b.first_row)
+    if row_order == 0 {
+      a.first_column.compare(b.first_column)
+    } else {
+      row_order
+    }
+  })
   let headers : Array[(String, String)] = []
   if header_row is Some(row) {
     let sorted = columns.keys().to_array()
@@ -158,7 +181,7 @@ pub fn compile_template(
       headers.push((cell, label))
     }
   }
-  { sheet: worksheet.name(), rules, headers, }
+  { sheet: worksheet.name(), rules, regions, headers, }
 }
 
 ///|

@@ -57,6 +57,21 @@ async fn main {
 
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
   let target = @env.args().get(1).unwrap_or("wasm")
+  let describe_args = [
+    "run", "--target", target, "cmd/main", "--", "describe", "--header-row", "1",
+  ]
+  let policy = @shell.Cmd(moon, describe_args + [approved, "Quote"]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(policy.exit_code(), 0, msg=policy.stderr())
+  assert_true(policy.stdout().contains("\"covered_cells\":4"))
+  assert_true(policy.stdout().contains("\"operands\":[\"USD\",\"EUR\"]"))
+  assert_true(policy.stdout().contains("\"label\":\"Supplier SKU\""))
+  let malformed_policy = @shell.Cmd(moon, describe_args + [damaged, "Quote"]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(malformed_policy.exit_code(), 2)
+  assert_true(malformed_policy.stdout().is_empty())
   let args = [
     "run", "--target", target, "cmd/main", "--", "verify", "--header-row", "1", approved,
     "Quote",
@@ -89,5 +104,6 @@ async fn main {
   assert_true(lines[2].contains("\"value\":\"EUR\""))
   assert_true(lines[2].contains("\"value\":19.95"))
   println("Demo files: " + directory)
+  println(policy.stdout())
   println(exported.stdout())
 }

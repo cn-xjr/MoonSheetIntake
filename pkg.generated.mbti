@@ -8,6 +8,8 @@ import {
 // Values
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
 
+pub fn describe_template(Template) -> TemplateSummary
+
 pub fn inspect_submission(Template, BytesView) -> Submission raise
 
 pub fn validate_submission(Template, BytesView) -> Array[Finding] raise
@@ -39,6 +41,21 @@ pub(all) struct Finding {
   expected : String
 }
 
+#derive(@json.ToJson)
+pub(all) struct HeaderSummary {
+  cell : String
+  label : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct RuleSummary {
+  range : String
+  allow_blank : Bool
+  kind : String
+  operator : String
+  operands : Array[@json.Json]
+}
+
 pub(all) enum Submission {
   Accepted(Array[AcceptedCell])
   Rejected(Array[Finding])
@@ -46,6 +63,14 @@ pub(all) enum Submission {
 
 pub struct Template {
   // private fields
+}
+
+#derive(@json.ToJson)
+pub(all) struct TemplateSummary {
+  sheet : String
+  covered_cells : Int32
+  headers : Array[HeaderSummary]
+  rules : Array[RuleSummary]
 }
 
 // Type aliases

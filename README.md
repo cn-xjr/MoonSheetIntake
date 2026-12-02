@@ -39,6 +39,20 @@ and identifies a wrong currency, out-of-range quantity, zero unit price and shor
 after the returned workbook adds that currency to its local dictionary.
 A damaged file between submissions exercises batch recovery.
 
+## Review the approved policy
+
+```sh
+moon run --target wasm cmd/main -- describe --header-row 1 approved.xlsx Quote
+```
+
+`describe` compiles the approved workbook and prints its effective rules as one
+JSON object. It reports the number of covered cells, bound headers and one entry
+per validation area, including the blank policy, operator and resolved operands.
+For example, a dropdown points to its accepted strings even when they were read
+from a separate sheet. Review the report before distributing a template or save
+it as a CI artifact. A template compilation failure exits with status 2 and
+produces no report.
+
 ## Library
 
 Import `cn-xjr/moonsheetintake` from the checkout in a Moon workspace.
@@ -48,6 +62,7 @@ workbook. The result contains findings in stable cell-address order. Template
 rules are loaded once and submission validation metadata has no bearing on the result.
 Use `inspect_submission(template, bytes)` to receive typed cells for a passing
 submission or findings for a rejected one. Both APIs use the same rule checks.
+Use `describe_template(template)` for the same policy report as the CLI.
 
 The first release takes one worksheet with fixed cell addresses. It supports
 dropdown lists matched exactly, static numeric comparisons, static text length, the
