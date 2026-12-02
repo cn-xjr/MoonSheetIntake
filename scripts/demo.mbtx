@@ -16,6 +16,7 @@ async fn main {
   let bad = directory + "/incorrect-quote.xlsx"
   let damaged = directory + "/damaged.xlsx"
   let calculated = directory + "/calculated-quote.xlsx"
+  let merged = directory + "/merged-quote.xlsx"
   let book = @xlsx.Workbook::new()
   let sheet = book.add_sheet("Quote")
   sheet.set_cell("A1", "Currency")
@@ -47,7 +48,11 @@ async fn main {
   sheet.set_cell_value("B2", Numeric(50.0))
   sheet.set_cell_value("C2", Numeric(19.95))
   sheet.set_cell("D2", "SKU-042")
-  @fs.write_file(good, @xlsx.write(book))
+  let good_bytes = @xlsx.write(book)
+  @fs.write_file(good, good_bytes)
+  let merged_book = @xlsx.read(good_bytes[:])
+  merged_book.merge_cells("Quote", "C2:D2")
+  @fs.write_file(merged, @xlsx.write(merged_book))
   sheet.set_cell("A2", "JPY")
   currencies.set_cell("A2", "JPY")
   sheet.set_cell_value("B2", Numeric(501.0))
@@ -85,6 +90,13 @@ async fn main {
   ]
   let passing = @shell.Cmd(moon, args + [good]).output(timeout_ms=180000)
   assert_eq(passing.exit_code(), 0, msg=passing.stderr())
+  let layout_report = @shell.Cmd(moon, args + [merged]).output(
+    timeout_ms=180000,
+  )
+  assert_eq(layout_report.exit_code(), 1, msg=layout_report.stderr())
+  assert_true(
+    layout_report.stdout().contains("\"cell\":\"C2\",\"code\":\"merged_cell\""),
+  )
   let formula_report = @shell.Cmd(moon, args + [calculated]).output(
     timeout_ms=180000,
   )

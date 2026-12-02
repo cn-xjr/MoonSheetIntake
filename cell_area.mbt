@@ -28,3 +28,17 @@ fn CellArea::contains(self : CellArea, column : Int32, row : Int32) -> Bool {
   self.top <= row &&
   row <= self.bottom
 }
+
+///|
+fn CellArea::first_intersection(
+  self : CellArea,
+  other : CellArea,
+) -> (Int32, Int32)? {
+  let col = self.left.max(other.left)
+  let row = self.top.max(other.top)
+  if col <= self.right.min(other.right) && row <= self.bottom.min(other.bottom) {
+    Some((col, row))
+  } else {
+    None
+  }
+}

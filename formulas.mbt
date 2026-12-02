@@ -16,20 +16,6 @@ fn formula_output_areas(worksheet : @xlsx.Worksheet) -> Array[CellArea] raise {
 }
 
 ///|
-fn cache_formula_areas(
-  worksheet : @xlsx.Worksheet,
-  cached : Map[String, Array[CellArea]],
-) -> Array[CellArea] raise {
-  let name = worksheet.name()
-  if cached.get(name) is Some(areas) {
-    return areas
-  }
-  let areas = formula_output_areas(worksheet)
-  cached[name] = areas
-  areas
-}
-
-///|
 fn is_formula_cell(
   worksheet : @xlsx.Worksheet,
   output_areas : Array[CellArea],

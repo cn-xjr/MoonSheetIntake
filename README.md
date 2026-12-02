@@ -75,6 +75,12 @@ formula text and cells in array output ranges with a stored master formula.
 Bound headers and dropdown dictionary cells must also be literal.
 Use matching sheet names and layouts for returned files.
 
+Approved validation areas, bound headers, and dropdown source ranges must be
+unmerged. In a returned workbook, any merge that touches a validated cell or
+bound header yields a `merged_cell` finding before value checks. Its address
+points to a governed cell and its expected text identifies the merge to undo.
+Decorative merges outside governed cells are permitted.
+
 Dropdown options can be inline text or come from a fixed absolute A1 source
 in the approved workbook, such as `$D$2:$D$8` or `'Allowed Currencies'!$A$1:$A$2`.
 The source must contain up to 1,024 literal, nonempty text cells in one row or

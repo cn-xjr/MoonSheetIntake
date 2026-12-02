@@ -1,8 +1,7 @@
 ///|
 priv struct RuleRegion {
   range : String
-  first_row : Int32
-  first_column : Int32
+  area : CellArea
   allow_blank : Bool
   constraint : Constraint
 }

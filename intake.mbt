@@ -41,7 +41,7 @@ fn compile_constraint(
   workbook : @xlsx.Workbook,
   worksheet : @xlsx.Worksheet,
   rule : @xlsx.DataValidation,
-  formula_cache : Map[String, Array[CellArea]],
+  layout_cache : Map[String, SheetLayout],
 ) -> Constraint raise {
   match (rule.validation_type, rule.operator) {
     ("list", _) => {
@@ -54,7 +54,7 @@ fn compile_constraint(
           worksheet,
           rule.formula1,
           rule.sqref,
-          formula_cache,
+          layout_cache,
         ),
       )
     }
@@ -100,19 +100,29 @@ pub fn compile_template(
   let regions : Array[RuleRegion] = []
   let seen : Map[String, Unit] = Map([])
   let columns : Map[Int32, Unit] = Map([])
-  let formula_cache : Map[String, Array[CellArea]] = Map([])
+  let layout_cache : Map[String, SheetLayout] = Map([])
+  let layout = cached_layout(workbook, worksheet, layout_cache)
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
     raise InvalidTemplate("Header row is outside XLSX limits")
   }
   for definition in worksheet.get_data_validations() {
     let constraint = compile_constraint(
-      workbook, worksheet, definition, formula_cache,
+      workbook, worksheet, definition, layout_cache,
     )
     for block in definition.sqref.split(" ") {
       if block.is_empty() {
         continue
       }
-      let { left, top, right, bottom, } = parse_area(block.to_owned())
+      let area = parse_area(block.to_owned())
+      let { left, top, right, bottom, } = area
+      if layout.merge_at(area) is Some(merge) {
+        raise InvalidTemplate(
+          "Validation area " +
+          block.to_owned() +
+          " intersects merged range " +
+          merge.reference,
+        )
+      }
       if header_row is Some(row) && top <= row && row <= bottom {
         raise InvalidTemplate(
           "Validation range includes the header row at " + block.to_owned(),
@@ -130,8 +140,7 @@ pub fn compile_template(
         } else {
           start + ":" + end
         },
-        first_row: top,
-        first_column: left,
+        area,
         allow_blank: definition.allow_blank,
         constraint,
       })
@@ -162,22 +171,29 @@ pub fn compile_template(
   }
   rules.sort_by((a, b) => a.reference.compare(b.reference))
   regions.sort_by((a, b) => {
-    let row_order = a.first_row.compare(b.first_row)
+    let row_order = a.area.top.compare(b.area.top)
     if row_order == 0 {
-      a.first_column.compare(b.first_column)
+      a.area.left.compare(b.area.left)
     } else {
       row_order
     }
   })
   let headers : Array[(String, String)] = []
   if header_row is Some(row) {
-    let output_areas = cache_formula_areas(worksheet, formula_cache)
     let sorted = columns.keys().to_array()
     sorted.sort()
     let labels : Map[String, Unit] = Map([])
     for column in sorted {
       let cell = @xlsx.coordinates_to_cell_name(column, row)
-      guard !is_formula_cell(worksheet, output_areas, column, row) &&
+      if layout.merges
+        .iter()
+        .find_first(merge => merge.area.contains(column, row))
+        is Some(merge) {
+        raise InvalidTemplate(
+          "Header " + cell + " intersects merged range " + merge.reference,
+        )
+      }
+      guard !is_formula_cell(worksheet, layout.formula_outputs, column, row) &&
         worksheet.get_cell_value_raw(cell) is Some(String(label)) &&
         !label.trim().is_empty() else {
         raise InvalidTemplate("Expected a literal column header at " + cell)
@@ -276,10 +292,23 @@ fn evaluate_submission(
     ]
   }
   let findings : Array[Finding] = []
-  let output_areas = formula_output_areas(sheet)
+  let layout = read_layout(workbook, sheet)
+  for merge in layout.merges {
+    if merge.governed_cell(template) is Some(cell) {
+      findings.push({
+        sheet: template.sheet,
+        cell,
+        code: "merged_cell",
+        expected: "unmerged cells at " + merge.reference,
+      })
+    }
+  }
+  if !findings.is_empty() {
+    return findings
+  }
   for (cell, label) in template.headers {
     let (column, row) = bounds(cell)
-    if is_formula_cell(sheet, output_areas, column, row) ||
+    if is_formula_cell(sheet, layout.formula_outputs, column, row) ||
       !(sheet.get_cell_value_raw(cell) is Some(String(value)) && value == label) {
       findings.push({
         sheet: template.sheet,
@@ -294,7 +323,12 @@ fn evaluate_submission(
   }
   for rule in template.rules {
     let reference = rule.reference
-    let checked = if is_formula_cell(sheet, output_areas, rule.column, rule.row) {
+    let checked = if is_formula_cell(
+        sheet,
+        layout.formula_outputs,
+        rule.column,
+        rule.row,
+      ) {
       Err("formula_not_supported")
     } else {
       rule.check(sheet.get_cell_value_raw(reference))
