@@ -1,6 +1,7 @@
 ///|
 pub(all) suberror IntakeError {
   InvalidTemplate(String)
+  UnsupportedWorkbookSelection
   WorkbookLimitExceeded(kind~ : String, limit~ : Int32, actual~ : Int32)
 }
 

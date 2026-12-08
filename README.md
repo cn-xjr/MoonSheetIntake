@@ -19,6 +19,10 @@ moon run scripts/demo.mbtx wasm
 The demo prints its generated workbook directory and JSON results. For the full
 test matrix, see the [GitHub Actions workflow](.github/workflows/ci.yml).
 
+Run `moon run scripts/check_fixtures.mbtx wasm` to test XLSX files from Excel
+and LibreOffice. The fixture notes list sources, licenses, and expected results.
+[XLSX fixture catalog](fixtures/xlsx/README.md)
+
 ## Validate a batch
 
 Run the CLI from a source checkout.

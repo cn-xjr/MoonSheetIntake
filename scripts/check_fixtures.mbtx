@@ -1,0 +1,177 @@
+----
+import {
+  "moonbitlang/async@0.22.9",
+  "moonbitlang/async@0.22.9/shell",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+fn fixture(name : String) -> String {
+  "fixtures/xlsx/" + name + ".xlsx"
+}
+
+///|
+async fn intake(args : Array[String], expected_status : Int32) -> @shell.Output {
+  let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
+  let target = @env.args().get(1).unwrap_or("wasm")
+  let output = @shell.Cmd(
+    moon,
+    ["run", "--target", target, "cmd/main", "--"] + args,
+  ).output(timeout_ms=180000)
+  assert_eq(
+    output.exit_code(),
+    expected_status,
+    msg=args.join(" ") + "\n" + output.stderr() + "\n" + output.stdout(),
+  )
+  output
+}
+
+///|
+fn finding_codes(report : Map[String, Json]) -> Array[(String, String)] raise {
+  guard report.get("findings") is Some(Array(findings)) else {
+    fail("Expected a findings array")
+  }
+  let result : Array[(String, String)] = []
+  for finding in findings {
+    guard finding is { "cell": String(cell), "code": String(code), .. } else {
+      fail("Invalid finding shape")
+    }
+    result.push((cell, code))
+  }
+  result.sort_by((a, b) => a.0.compare(b.0))
+  result
+}
+
+///|
+fn parse_report(text : StringView) -> Map[String, Json] raise {
+  guard @json.parse(text.trim()) is Object(fields) else {
+    fail("Expected a JSON report object")
+  }
+  fields
+}
+
+///|
+async fn check_excel() -> Unit {
+  let baseline = fixture("excel-quote-template")
+  let cross_sheet = fixture("excel-cross-sheet")
+  let comparison = intake(
+    ["compare", "--header-row", "1", baseline, cross_sheet, "Quote"],
+    0,
+  )
+  guard @json.parse(comparison.stdout().trim()) is { "changes": Array([]), .. } else {
+    fail("Expected identical effective rules for the Excel list encodings")
+  }
+  // A numeric subset would still compile unless the unsupported x14 list is read.
+  let mixed = intake(
+    ["describe", "--header-row", "1", fixture("excel-mixed-extended"), "Quote"],
+    2,
+  )
+  assert_true(mixed.stdout().is_empty())
+  assert_true(mixed.stderr().contains("absolute A1 dropdown source at A2:A3"))
+
+  let bad = fixture("excel-quote-rejected")
+  let damaged = fixture("truncated-quote")
+  let good = fixture("excel-quote-accepted")
+  let batch = intake(
+    [
+      "verify", "--include-rows", "--header-row", "1", cross_sheet, "Quote", bad,
+      damaged, good,
+    ],
+    2,
+  )
+  let lines = batch.stdout().trim().split("\n").to_array()
+  assert_eq(lines.length(), 3)
+  let rejected = parse_report(lines[0])
+  assert_true(rejected.get("file") == Some(Json::string(bad)))
+  assert_eq(finding_codes(rejected), [
+    ("A2", "invalid_value"),
+    ("B3", "invalid_value"),
+    ("C2", "invalid_value"),
+  ])
+  assert_false(rejected.contains("rows"))
+  guard @json.parse(lines[1].trim())
+    is { "file": String(path), "error": String(_), .. } else {
+    fail("Expected the truncated XLSX to produce a per-file error")
+  }
+  assert_eq(path, damaged)
+  let accepted = @json.parse(lines[2].trim())
+  let expected = parse_report(
+    (
+      #|{"findings":[],"rows":[{"row":2,"fields":{"Currency":"EUR","Quantity":1,"Unit Price":19.95}},{"row":3,"fields":{"Currency":"USD","Quantity":100,"Unit Price":0.25}}]}
+    ),
+  )
+  expected["file"] = Json::string(good)
+  assert_eq(accepted, Json::object(expected))
+
+  let recurring_formula = fixture("excel-shared-formula")
+  let formulas = intake(
+    [
+      "verify", "--include-rows", "--header-row", "1", recurring_formula, "Quote",
+      recurring_formula,
+    ],
+    1,
+  )
+  let formula_report = parse_report(formulas.stdout())
+  let findings = finding_codes(formula_report)
+  assert_eq(findings.length(), 249)
+  assert_true(findings.contains(("B4", "formula_not_supported")))
+  assert_true(findings.all(entry => entry.1 == "formula_not_supported"))
+  assert_false(formula_report.contains("rows"))
+}
+
+///|
+async fn check_calc() -> Unit {
+  let original = fixture("calc-returned")
+  let adjusted = fixture("calc-single-cell-selection")
+  let output = intake(
+    [
+      "verify",
+      "--include-values",
+      fixture("excel-calc-policy"),
+      "Munka1",
+      original,
+      adjusted,
+    ],
+    2,
+  )
+  let lines = output.stdout().trim().split("\n").to_array()
+  assert_eq(lines.length(), 2)
+  let rejected = parse_report(lines[0])
+  assert_eq(rejected.get("file"), Some(Json::string(original)))
+  guard rejected.get("error") is Some(String(message)) else {
+    fail("Expected the direct Calc export to report its unsupported selection")
+  }
+  assert_true(message.contains("Select one cell"))
+  assert_false(rejected.contains("values"))
+
+  let accepted = parse_report(lines[1])
+  assert_eq(accepted.get("file"), Some(Json::string(adjusted)))
+  assert_true(finding_codes(accepted).is_empty())
+  guard accepted.get("values") is Some(Array(values)) else {
+    fail("Expected values from the corrected Calc workbook")
+  }
+  assert_eq(values.length(), 52)
+  let by_cell : Map[String, Json] = Map([])
+  for item in values {
+    guard item is { "cell": String(cell), "value": value, .. } else {
+      fail("Invalid accepted value")
+    }
+    by_cell[cell] = value
+  }
+  for row in 1..<=26 {
+    assert_eq(
+      by_cell.get("B" + row.to_string()),
+      Some(Json::number(row.to_double())),
+    )
+    assert_eq(by_cell.get("C" + row.to_string()), Some(Json::string("___")))
+  }
+}
+
+///|
+async fn main {
+  check_excel()
+  check_calc()
+  println("Excel and LibreOffice XLSX fixture checks passed")
+}

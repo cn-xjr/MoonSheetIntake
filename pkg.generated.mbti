@@ -23,6 +23,7 @@ pub fn validate_submission(Template, BytesView, skip_empty_rows? : Bool, unique_
 // Errors
 pub(all) suberror IntakeError {
   InvalidTemplate(String)
+  UnsupportedWorkbookSelection
   WorkbookLimitExceeded(kind~ : String, limit~ : Int32, actual~ : Int32)
 }
 

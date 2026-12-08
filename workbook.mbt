@@ -15,6 +15,8 @@ fn read_intake_workbook(bytes : BytesView) -> @xlsx.Workbook raise {
     max_workbook_sheets=64,
   )
   @xlsx.read(bytes, limits~) catch {
+    @xlsx.InvalidXml(msg="selection reference invalid") =>
+      raise UnsupportedWorkbookSelection
     @xlsx.ResourceLimitExceeded(kind~, limit~, actual~) =>
       raise WorkbookLimitExceeded(kind~, limit~, actual~)
     error => raise error

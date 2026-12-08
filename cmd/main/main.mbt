@@ -37,6 +37,8 @@ fn intake_error_text(error : Error) -> String {
       limit.to_string() +
       ")"
     @intake.InvalidTemplate(message) => message
+    @intake.UnsupportedWorkbookSelection =>
+      "Unsupported worksheet selection. Select one cell on the affected worksheet, save a copy as XLSX, and retry."
     _ => error.to_string()
   }
 }
