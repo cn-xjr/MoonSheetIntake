@@ -5,6 +5,7 @@ fn command_usage(mode : String) -> String {
       (
         #|Usage: sheetintake verify [options] TEMPLATE.xlsx SHEET SUBMISSION.xlsx ...
         #|       sheetintake verify [options] --submission-dir DIR TEMPLATE.xlsx SHEET
+        #|       sheetintake verify --policy POLICY.json [options] TEMPLATE.xlsx SUBMISSION.xlsx ...
         #|
         #|  --header-row N          Bind the approved column headers.
         #|  --include-values        Include accepted cells by A1 address.
@@ -13,12 +14,14 @@ fn command_usage(mode : String) -> String {
         #|  --unique-by HEADER      Require a unique key. Repeat for a composite key.
         #|  --reject-uncovered      Reject input beyond rule coverage in bound columns.
         #|  --submission-dir DIR    Read XLSX submissions from one directory.
+        #|  --policy POLICY.json    Use configured sheet names and validation options.
         #|
         #|One JSON line per submission. Exit 0 on success, 1 on rejection, 2 on error.
       )
     "describe" =>
       (
         #|Usage: sheetintake describe [--header-row N] TEMPLATE.xlsx SHEET
+        #|       sheetintake describe --policy POLICY.json TEMPLATE.xlsx
         #|Write the effective policy as JSON. Exit 0 on success, 2 on error.
       )
     "compare" =>

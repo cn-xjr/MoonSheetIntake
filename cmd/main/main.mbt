@@ -9,16 +9,28 @@ fn exit_process(code : Int32) -> Unit = "moonbitlang/async" "runtime/exit"
 
 ///|
 async fn read_workbook(path : String) -> Bytes {
+  read_bounded_file(
+    path,
+    @intake.MAX_WORKBOOK_BYTES,
+    "Expected a regular XLSX file of up to 16 MB",
+  )
+}
+
+///|
+async fn read_bounded_file(
+  path : String,
+  size_limit : Int32,
+  message : String,
+) -> Bytes {
   let file = @fs.open(path, mode=ReadOnly)
   defer file.close()
-  guard file.kind() is Regular &&
-    file.size() <= @intake.MAX_WORKBOOK_BYTES.to_int64() else {
-    fail("Expected a regular XLSX file of up to 16 MB")
+  guard file.kind() is Regular && file.size() <= size_limit.to_int64() else {
+    fail(message)
   }
   let buffer = Buffer()
   while file.read_some(max_len=65_536) is Some(chunk) {
-    if buffer.length() + chunk.length() > @intake.MAX_WORKBOOK_BYTES {
-      fail("Workbook exceeds 16 MB")
+    if buffer.length() + chunk.length() > size_limit {
+      fail(message)
     }
     buffer.write_bytesview(chunk)
   }
@@ -90,6 +102,7 @@ async fn run() -> Int32 {
   let unique_by_columns : Array[String] = []
   let mut submission_dir = None
   let mut reject_uncovered = false
+  let mut policy_path = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
       "--header-row" => {
@@ -135,6 +148,15 @@ async fn run() -> Int32 {
         submission_dir = Some(directory)
         offset += 2
       }
+      "--policy" => {
+        guard mode != "compare" &&
+          policy_path is None &&
+          args.get(offset + 1) is Some(path) else {
+          fail("Supply --policy POLICY.json once in verify or describe mode")
+        }
+        policy_path = Some(path)
+        offset += 2
+      }
       "--reject-uncovered" => {
         guard mode == "verify" && !reject_uncovered else {
           fail("Supply --reject-uncovered once in verify mode")
@@ -149,7 +171,18 @@ async fn run() -> Int32 {
       _ => fail("Unknown option " + option + "\n" + usage)
     }
   }
-  if export_format is Rows && header_row is None {
+  if policy_path is Some(_) &&
+    (
+      header_row is Some(_) ||
+      skip_empty_rows ||
+      reject_uncovered ||
+      !unique_by_columns.is_empty()
+    ) {
+    fail(
+      "--policy supplies header and validation options; remove the corresponding flags",
+    )
+  }
+  if policy_path is None && export_format is Rows && header_row is None {
     fail("--include-rows requires --header-row N")
   }
   if reject_uncovered && header_row is None {
@@ -165,17 +198,33 @@ async fn run() -> Int32 {
     @stdio.stdout.write(ToJson::to_json(comparison).stringify() + "\n")
     return if comparison.changes.is_empty() { 0 } else { 1 }
   }
-  guard (mode == "describe" && remaining == 2) ||
+  let operands = if policy_path is Some(_) { 1 } else { 2 }
+  guard (mode == "describe" && remaining == operands) ||
     (
       mode == "verify" &&
-      (if submission_dir is Some(_) { remaining == 2 } else { remaining >= 3 })
+      (if submission_dir is Some(_) {
+        remaining == operands
+      } else {
+        remaining > operands
+      })
     ) else {
     fail(usage)
   }
-  let template = read_template(args[offset], args[offset + 1], header_row)
+  let compiled_policy = match policy_path {
+    Some(path) => Some(read_policy(path, args[offset], export_format is Rows))
+    None => None
+  }
+  let template = if compiled_policy is None {
+    Some(read_template(args[offset], args[offset + 1], header_row))
+  } else {
+    None
+  }
   if mode == "describe" {
-    let summary = @intake.describe_template(template)
-    @stdio.stdout.write(ToJson::to_json(summary).stringify() + "\n")
+    let summary = match compiled_policy {
+      Some(policy) => @intake.describe_workbook_policy(policy)
+      None => ToJson::to_json(@intake.describe_template(template.unwrap()))
+    }
+    @stdio.stdout.write(summary.stringify() + "\n")
     return 0
   }
   let (paths, template_realpath) = match submission_dir {
@@ -187,7 +236,7 @@ async fn run() -> Int32 {
         .map(name => directory + "/" + name)
       (files, Some(@fs.realpath(args[offset])))
     }
-    None => (args[offset + 2:].to_owned(), None)
+    None => (args[offset + operands:].to_owned(), None)
   }
   let mut exit_code = 0
   let mut reported = false
@@ -202,57 +251,62 @@ async fn run() -> Int32 {
         }
       }
       let bytes = read_workbook(path)
-      let (findings, accepted) = match export_format {
-        Rows =>
-          match
-            @intake.inspect_rows(
-              template,
-              bytes[:],
-              skip_empty_rows~,
-              unique_by_columns=unique_by_columns[:],
-              reject_uncovered~,
-            ) {
-            AcceptedRows(rows) =>
-              (
-                [],
-                Some(
-                  ("rows", Json::array(rows.map(row => ToJson::to_json(row)))),
-                ),
-              )
-            RejectedRows(findings) => (findings, None)
-          }
-        Cells =>
-          match
-            @intake.inspect_submission(
-              template,
-              bytes[:],
-              skip_empty_rows~,
-              unique_by_columns=unique_by_columns[:],
-              reject_uncovered~,
-            ) {
-            Accepted(cells) =>
-              (
-                [],
-                Some(
-                  (
-                    "values",
-                    Json::array(cells.map(cell => ToJson::to_json(cell))),
+      let (findings, accepted) = if compiled_policy is Some(policy) {
+        inspect_with_policy(policy, bytes[:], export_format)
+      } else {
+        let template = template.unwrap()
+        match export_format {
+          Rows =>
+            match
+              @intake.inspect_rows(
+                template,
+                bytes[:],
+                skip_empty_rows~,
+                unique_by_columns=unique_by_columns[:],
+                reject_uncovered~,
+              ) {
+              AcceptedRows(rows) =>
+                (
+                  [],
+                  Some(
+                    ("rows", Json::array(rows.map(row => ToJson::to_json(row)))),
                   ),
-                ),
-              )
-            Rejected(findings) => (findings, None)
-          }
-        Diagnostics =>
-          (
-            @intake.validate_submission(
-              template,
-              bytes[:],
-              skip_empty_rows~,
-              unique_by_columns=unique_by_columns[:],
-              reject_uncovered~,
-            ),
-            None,
-          )
+                )
+              RejectedRows(findings) => (findings, None)
+            }
+          Cells =>
+            match
+              @intake.inspect_submission(
+                template,
+                bytes[:],
+                skip_empty_rows~,
+                unique_by_columns=unique_by_columns[:],
+                reject_uncovered~,
+              ) {
+              Accepted(cells) =>
+                (
+                  [],
+                  Some(
+                    (
+                      "values",
+                      Json::array(cells.map(cell => ToJson::to_json(cell))),
+                    ),
+                  ),
+                )
+              Rejected(findings) => (findings, None)
+            }
+          Diagnostics =>
+            (
+              @intake.validate_submission(
+                template,
+                bytes[:],
+                skip_empty_rows~,
+                unique_by_columns=unique_by_columns[:],
+                reject_uncovered~,
+              ),
+              None,
+            )
+        }
       }
       if !findings.is_empty() {
         exit_code = exit_code.max(1)
@@ -285,7 +339,7 @@ async fn run() -> Int32 {
 async fn main {
   let code = run() catch {
     error => {
-      @stdio.stderr.write(error.to_string() + "\n")
+      @stdio.stderr.write(intake_error_text(error) + "\n")
       2
     }
   }

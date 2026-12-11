@@ -116,6 +116,41 @@ unbound columns do not participate. This check runs before value validation
 and prevents export until the unexpected entries are corrected. In the
 library, pass `reject_uncovered=true` to any submission API.
 
+## Reuse a workbook policy
+
+Save your acceptance settings in a UTF-8 JSON file such as `policy.json`:
+
+```json
+{
+  "version": 1,
+  "sheets": [
+    {
+      "sheet": "Quote",
+      "header_row": 1,
+      "skip_empty_rows": true,
+      "unique_by": ["Supplier SKU"],
+      "reject_uncovered": true
+    },
+    {"sheet": "Shipping", "header_row": 1}
+  ]
+}
+```
+
+```sh
+moon run --target wasm cmd/main -- describe --policy policy.json approved.xlsx
+moon run --target wasm cmd/main -- verify --policy policy.json --include-rows approved.xlsx returned.xlsx
+```
+
+Every listed sheet is required. Findings include the sheet and cell. Export
+fields appear under `sheets` only after the entire submitted workbook passes.
+Sheet order follows the policy. Unlisted sheets are outside the policy.
+The usual `--submission-dir` and export options work with `--policy`.
+Omit the positional sheet name and per-sheet flags when using a policy file.
+Invalid JSON, unknown options, duplicate sheets, and unbound key columns
+are reported before the batch starts. The workbook policy supports up to
+100,000 governed cells in total. The library exposes `parse_policy`,
+`compile_workbook_policy`, `describe_workbook_policy`, and `inspect_workbook`.
+
 ## Review the approved policy
 
 ```sh

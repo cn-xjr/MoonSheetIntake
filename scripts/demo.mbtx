@@ -91,6 +91,43 @@ async fn main {
 
   let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
   let target = @env.args().get(1).unwrap_or("wasm")
+  let policy_path = directory + "/policy.json"
+  let workbook_path = directory + "/quote-with-shipping.xlsx"
+  let complete_book = @xlsx.read(good_bytes[:])
+  let shipping = complete_book.add_sheet("Shipping")
+  shipping.set_cell("A1", "Method")
+  shipping.set_cell("A2", "Ground")
+  shipping.add_data_validation_list("A2", ["Ground"], allow_blank=false)
+  @fs.write_file(workbook_path, @xlsx.write(complete_book))
+  @fs.write_file(
+    policy_path,
+    (
+      #|{"version":1,"sheets":[{"sheet":"Shipping","header_row":1},{"sheet":"Quote","header_row":1,"unique_by":["Supplier SKU"]}]}
+    ),
+  )
+  let policy_base = ["run", "--target", target, "cmd/main", "--"]
+  let workbook_report = @shell.Cmd(
+    moon,
+    policy_base +
+    [
+      "verify", "--policy", policy_path, "--include-rows", workbook_path, good, workbook_path,
+    ],
+  ).output(timeout_ms=180000)
+  assert_eq(workbook_report.exit_code(), 1, msg=workbook_report.stderr())
+  let workbook_lines = workbook_report.stdout().trim().split("\n").to_array()
+  assert_eq(workbook_lines.length(), 2)
+  assert_true(workbook_lines[0].contains("\"code\":\"missing_sheet\""))
+  assert_false(workbook_lines[0].contains("\"rows\":"))
+  assert_true(workbook_lines[1].contains("\"sheet\":\"Shipping\",\"rows\":["))
+  assert_true(workbook_lines[1].contains("\"sheet\":\"Quote\",\"rows\":["))
+  let policy_report = @shell.Cmd(
+    moon,
+    policy_base + ["describe", "--policy", policy_path, workbook_path],
+  ).output(timeout_ms=180000)
+  assert_eq(policy_report.exit_code(), 0, msg=policy_report.stderr())
+  assert_true(
+    policy_report.stdout().contains("\"unique_by\":[\"Supplier SKU\"]"),
+  )
   let cli = ["run", "--target", target, "cmd/main", "--"]
   let help = @shell.Cmd(moon, cli + ["--help"]).output(timeout_ms=180000)
   assert_eq(help.exit_code(), 0, msg=help.stderr())

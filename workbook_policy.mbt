@@ -1,0 +1,155 @@
+///|
+priv struct BoundSheetPolicy {
+  template : Template
+  options : SheetPolicy
+  unique_columns : Map[Int32, Int32]
+}
+
+///|
+/// Approved templates and options for all required sheets.
+pub struct WorkbookPolicy {
+  priv sheets : Array[BoundSheetPolicy]
+}
+
+///|
+pub(all) enum WorkbookExport {
+  DiagnosticsOnly
+  CellsBySheet
+  RowsBySheet
+}
+
+///|
+pub(all) enum WorkbookSheetData {
+  SheetCells(String, Array[AcceptedCell])
+  SheetRows(String, Array[AcceptedRow])
+}
+
+///|
+pub(all) enum WorkbookSubmission {
+  WorkbookAccepted(Array[WorkbookSheetData])
+  WorkbookRejected(Array[Finding])
+}
+
+///|
+/// Compile every explicitly selected sheet and check policy options before intake.
+pub fn compile_workbook_policy(
+  approved : BytesView,
+  sheets : ArrayView[SheetPolicy],
+) -> WorkbookPolicy raise {
+  guard !sheets.is_empty() && sheets.length() <= 64 else {
+    raise InvalidTemplate("Policy must specify 1 through 64 required sheets")
+  }
+  let book = read_intake_workbook(approved)
+  let layout_cache : Map[String, SheetLayout] = Map([])
+  let seen : Map[String, Unit] = Map([])
+  let result : Array[BoundSheetPolicy] = []
+  let mut remaining = 100_000
+  for options in sheets {
+    let name = options.sheet
+    guard !name.trim().is_empty() && !seen.contains(name.to_lower()) else {
+      raise InvalidTemplate("Duplicate or empty required sheet: " + name)
+    }
+    seen[name.to_lower()] = ()
+    guard !(options.reject_uncovered || !options.unique_by.is_empty()) ||
+      options.header_row is Some(_) else {
+      raise InvalidTemplate(
+        "Sheet " +
+        name +
+        " requires header_row for unique_by or reject_uncovered",
+      )
+    }
+    let bound = try {
+      let template = compile_sheet_template(
+        book,
+        name,
+        options.header_row,
+        layout_cache,
+        remaining,
+      )
+      guard template.sheet == name else {
+        raise InvalidTemplate(
+          "Use the exact approved sheet name " + template.sheet,
+        )
+      }
+      let unique_columns = key_columns(template, None, options.unique_by[:])
+      {
+        template,
+        options: { ..options, unique_by: options.unique_by.copy(), },
+        unique_columns,
+      }
+    } catch {
+      InvalidTemplate(message) =>
+        raise InvalidTemplate("Sheet " + name + ": " + message)
+      error => raise error
+    }
+    remaining -= bound.template.rules.length()
+    result.push(bound)
+  }
+  { sheets: result, }
+}
+
+///|
+/// Describe required sheets and options in configured order.
+pub fn describe_workbook_policy(policy : WorkbookPolicy) -> Json {
+  Json::object({
+    "version": Json::number(1),
+    "sheets": Json::array(
+      policy.sheets.map(bound => {
+        Json::object({
+          "options": ToJson::to_json(bound.options),
+          "template": ToJson::to_json(describe_template(bound.template)),
+        })
+      }),
+    ),
+  })
+}
+
+///|
+/// Reject the entire workbook when any required sheet has findings.
+pub fn inspect_workbook(
+  policy : WorkbookPolicy,
+  submission : BytesView,
+  output~ : WorkbookExport = DiagnosticsOnly,
+) -> WorkbookSubmission raise {
+  if output is RowsBySheet {
+    for bound in policy.sheets {
+      guard !bound.template.headers.is_empty() else {
+        raise InvalidTemplate(
+          "Row export requires header_row for sheet " + bound.template.sheet,
+        )
+      }
+    }
+  }
+  let book = read_intake_workbook(submission)
+  let findings : Array[Finding] = []
+  let exports : Array[WorkbookSheetData] = []
+  for bound in policy.sheets {
+    let cells : Array[AcceptedCell] = []
+    let accepted = if output is DiagnosticsOnly { None } else { Some(cells) }
+    let issues = evaluate_sheet(
+      bound.template,
+      book,
+      bound.unique_columns,
+      skip_empty_rows=bound.options.skip_empty_rows,
+      reject_uncovered=bound.options.reject_uncovered,
+      accepted?,
+    )
+    findings.append(issues)
+    if findings.is_empty() {
+      let name = bound.template.sheet
+      match output {
+        DiagnosticsOnly => ()
+        CellsBySheet => exports.push(SheetCells(name, cells))
+        RowsBySheet =>
+          exports.push(
+            SheetRows(name, group_accepted_rows(bound.template, cells)),
+          )
+      }
+    }
+  }
+  if findings.is_empty() {
+    WorkbookAccepted(exports)
+  } else {
+    WorkbookRejected(findings)
+  }
+}

@@ -96,6 +96,17 @@ pub fn compile_template(
   header_row? : Int32,
 ) -> Template raise {
   let workbook = read_intake_workbook(bytes)
+  compile_sheet_template(workbook, sheet, header_row, Map([]), 100_000)
+}
+
+///|
+fn compile_sheet_template(
+  workbook : @xlsx.Workbook,
+  sheet : String,
+  header_row : Int32?,
+  layout_cache : Map[String, SheetLayout],
+  cell_limit : Int32,
+) -> Template raise {
   guard workbook.sheet(sheet) is Some(worksheet) else {
     raise InvalidTemplate("Missing template sheet " + sheet)
   }
@@ -103,7 +114,6 @@ pub fn compile_template(
   let regions : Array[RuleRegion] = []
   let seen : Map[String, Unit] = Map([])
   let columns : Map[Int32, Unit] = Map([])
-  let layout_cache : Map[String, SheetLayout] = Map([])
   let layout = cached_layout(workbook, worksheet, layout_cache)
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
     raise InvalidTemplate("Header row is outside XLSX limits")
@@ -132,8 +142,12 @@ pub fn compile_template(
         )
       }
       let count = (right - left + 1).to_int64() * (bottom - top + 1).to_int64()
-      guard count + rules.length().to_int64() <= 100_000L else {
-        raise InvalidTemplate("Template exceeds 100000 validated cells")
+      guard count + rules.length().to_int64() <= cell_limit.to_int64() else {
+        raise InvalidTemplate(
+          "Template exceeds the remaining cell budget (" +
+          cell_limit.to_string() +
+          ")",
+        )
       }
       let start = @xlsx.coordinates_to_cell_name(left, top)
       let end = @xlsx.coordinates_to_cell_name(right, bottom)
@@ -308,6 +322,25 @@ fn evaluate_submission(
 ) -> Array[Finding] raise {
   let unique_columns = key_columns(template, unique_by, unique_by_columns)
   let workbook = read_intake_workbook(bytes)
+  evaluate_sheet(
+    template,
+    workbook,
+    unique_columns,
+    skip_empty_rows~,
+    reject_uncovered~,
+    accepted?,
+  )
+}
+
+///|
+fn evaluate_sheet(
+  template : Template,
+  workbook : @xlsx.Workbook,
+  unique_columns : Map[Int32, Int32],
+  skip_empty_rows~ : Bool,
+  reject_uncovered~ : Bool,
+  accepted? : Array[AcceptedCell],
+) -> Array[Finding] raise {
   guard workbook.sheet(template.sheet) is Some(sheet) &&
     sheet.name() == template.sheet else {
     return [

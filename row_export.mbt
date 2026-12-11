@@ -38,33 +38,39 @@ pub fn inspect_rows(
       reject_uncovered~,
     ) {
     Rejected(findings) => RejectedRows(findings)
-    Accepted(cells) => {
-      let labels : Map[Int32, String] = Map([])
-      for (header, label) in template.headers {
-        let (column, _) = bounds(header)
-        labels[column] = label
+    Accepted(cells) => AcceptedRows(group_accepted_rows(template, cells))
+  }
+}
+
+///|
+fn group_accepted_rows(
+  template : Template,
+  cells : Array[AcceptedCell],
+) -> Array[AcceptedRow] raise {
+  let labels : Map[Int32, String] = Map([])
+  for (header, label) in template.headers {
+    let (column, _) = bounds(header)
+    labels[column] = label
+  }
+  let records : Map[Int32, Map[String, AcceptedValue]] = Map([])
+  for cell in cells {
+    let (column, row) = bounds(cell.cell)
+    guard labels.get(column) is Some(label) else {
+      raise InvalidTemplate("Missing bound header for " + cell.cell)
+    }
+    match records.get(row) {
+      Some(fields) => fields[label] = cell.value
+      None => {
+        let fields : Map[String, AcceptedValue] = Map([])
+        fields[label] = cell.value
+        records[row] = fields
       }
-      let records : Map[Int32, Map[String, AcceptedValue]] = Map([])
-      for cell in cells {
-        let (column, row) = bounds(cell.cell)
-        guard labels.get(column) is Some(label) else {
-          raise InvalidTemplate("Missing bound header for " + cell.cell)
-        }
-        match records.get(row) {
-          Some(fields) => fields[label] = cell.value
-          None => {
-            let fields : Map[String, AcceptedValue] = Map([])
-            fields[label] = cell.value
-            records[row] = fields
-          }
-        }
-      }
-      let rows : Array[AcceptedRow] = []
-      for row, fields in records {
-        rows.push({ row, fields, })
-      }
-      rows.sort_by((a, b) => a.row.compare(b.row))
-      AcceptedRows(rows)
     }
   }
+  let rows : Array[AcceptedRow] = []
+  for row, fields in records {
+    rows.push({ row, fields, })
+  }
+  rows.sort_by((a, b) => a.row.compare(b.row))
+  rows
 }
