@@ -228,9 +228,13 @@ Decorative merges outside governed cells are permitted.
 Dropdown options can be inline text or come from a fixed absolute A1 source
 in the approved workbook, such as `$D$2:$D$8` or `'Allowed Currencies'!$A$1:$A$2`.
 The source must contain up to 1,024 literal, nonempty text cells in one row or
-column. Named ranges, external references, dynamic formulas and blank or
-non-text source cells prevent template compilation. Editing a returned workbook's
-dictionary has no effect on accepted values.
+column. A list source can also use an unqualified defined name such as
+`=AllowedCurrencies`. A name scoped to the validated sheet takes precedence
+over a workbook-scoped name of the same spelling, ignoring case. The name
+must refer directly to a sheet-qualified absolute range in the approved
+workbook. External references, calculated or chained names, and blank or
+non-text source cells prevent template compilation. Editing a returned
+workbook's dictionary has no effect on accepted values.
 
 Numeric rules accept Excel's between, outside-range, equal, unequal, less-than
 and greater-than comparisons, including the inclusive less-than and greater-than

@@ -104,6 +104,26 @@ async fn check_excel() -> Unit {
   )
   expected["file"] = Json::string(good)
   assert_eq(accepted, Json::object(expected))
+  let named = intake(
+    [
+      "verify",
+      "--include-rows",
+      "--header-row",
+      "1",
+      fixture("excel-named-range"),
+      "Quote",
+      bad,
+      good,
+    ],
+    1,
+  )
+  let named_lines = named.stdout().trim().split("\n").to_array()
+  assert_eq(named_lines.length(), 2)
+  assert_eq(
+    finding_codes(parse_report(named_lines[0])),
+    finding_codes(rejected),
+  )
+  assert_eq(@json.parse(named_lines[1].trim()), accepted)
 
   let recurring_formula = fixture("excel-shared-formula")
   let formulas = intake(

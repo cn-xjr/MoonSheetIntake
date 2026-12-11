@@ -41,6 +41,74 @@ fn dropdown_options(
     return options
   }
   let source = if formula.has_prefix("=") { formula[1:] } else { formula[:] }
+  if !source.contains("$") &&
+    !source.contains("!") &&
+    defined_dropdown(workbook, worksheet, source.to_owned(), location)
+    is Some(reference) {
+    let target = reference.strip_prefix("=").unwrap_or(reference[:])
+    guard target.contains("!") else {
+      raise InvalidTemplate(
+        "Named dropdown " +
+        source.to_owned() +
+        " must point to a sheet-qualified absolute A1 range at " +
+        location,
+      )
+    }
+    return read_dropdown_range(
+      workbook, worksheet, target, location, layout_cache,
+    ) catch {
+      InvalidTemplate(message) =>
+        raise InvalidTemplate(
+          "Named dropdown " + source.to_owned() + ": " + message,
+        )
+      error => raise error
+    }
+  }
+  read_dropdown_range(workbook, worksheet, source, location, layout_cache)
+}
+
+///|
+fn defined_dropdown(
+  workbook : @xlsx.Workbook,
+  sheet : @xlsx.Worksheet,
+  label : String,
+  location : String,
+) -> String? raise IntakeError {
+  let key = label.to_lower()
+  let scope = sheet.name().to_lower()
+  let global : Array[String] = []
+  let sheet_scoped : Array[String] = []
+  for item in workbook.defined_names() {
+    if item.name.to_lower() == key {
+      if item.scope == "Workbook" {
+        global.push(item.refers_to)
+      } else if item.scope.to_lower() == scope {
+        sheet_scoped.push(item.refers_to)
+      }
+    }
+  }
+  let candidates = if sheet_scoped.is_empty() { global } else { sheet_scoped }
+  // mbtexcel represents global scope and a local scope named "Workbook"
+  // with the same string, so a global-looking result can be ambiguous.
+  guard candidates.length() < 2 &&
+    !(sheet_scoped.is_empty() &&
+    !global.is_empty() &&
+    workbook.sheets().iter().any(s => s.name() == "Workbook")) else {
+    raise InvalidTemplate(
+      "Ambiguous named dropdown " + label + " at " + location,
+    )
+  }
+  candidates.get(0)
+}
+
+///|
+fn read_dropdown_range(
+  workbook : @xlsx.Workbook,
+  worksheet : @xlsx.Worksheet,
+  source : StringView,
+  location : String,
+  layout_cache : Map[String, SheetLayout],
+) -> Array[String] raise {
   let parts = source.split("!").to_array()
   let range = parts[parts.length() - 1]
   let sheet = if parts.length() == 1 {
@@ -54,9 +122,9 @@ fn dropdown_options(
       .sheets()
       .iter()
       .find_first(sheet => {
-        let name = sheet.name()
-        label == name ||
-        label == "'" + name.replace_all(old="'", new="''") + "'"
+        let name = sheet.name().to_lower()
+        label.to_lower() == name ||
+        label.to_lower() == "'" + name.replace_all(old="'", new="''") + "'"
       })
       is Some(sheet) else {
       raise InvalidTemplate(

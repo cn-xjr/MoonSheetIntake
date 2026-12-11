@@ -10,6 +10,7 @@ operating systems and on native on Linux and macOS.
 | `excel-quote-template.xlsx` | Excel quote template. Inline USD/EUR list, quantity 1–100, positive unit price. | Same compiled policy as the cross-sheet list. |
 | `excel-cross-sheet.xlsx` | Excel quote with `Options!$A$1:$A$2` as the list source. Excel saves the list as an `x14` rule alongside the two standard numeric rules. | Compiles all three rules and reads the options from the approved workbook. |
 | `excel-mixed-extended.xlsx` | Excel quote with valid standard numeric rules and an `x14` list with the relative source `Options!A1:A2`. | Rejects the entire template with status 2 and an A2:A3 diagnostic. |
+| `excel-named-range.xlsx` | Excel quote whose list source is the workbook name `AllowedCurrencies`, pointing to `Options!$A$1:$A$2`. | Compiles the static name and validates the same accepted and rejected Excel submissions. |
 | `excel-quote-accepted.xlsx` | Excel returns EUR/1/19.95 and USD/100/0.25. | Exports two typed rows. |
 | `excel-quote-rejected.xlsx` | Excel returns an unlisted currency at A2, zero unit price at C2, and quantity 101 at B3. | Reports all three addresses and exports no rows. |
 | `excel-shared-formula.xlsx` | Excel stores 249 formulas at B2:B250. B4 is a shared follower with a cached value and no formula text of its own. | Reports a formula finding at every formula cell, including B4, and exports no rows. |
