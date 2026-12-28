@@ -376,3 +376,36 @@ order, paired reference order, guard order and dropdown order. Fixed values
 are never printed. Exit 0 means no detected policy change, 1 means changes
 and 2 indicates a read or compilation error. This is a review aid, not a
 proof that every previously accepted submission will still pass.
+
+## Release a batch only after all workbooks pass
+
+```sh
+moon run --target wasm cmd/main -- verify --atomic --policy orders.json --include-rows orders.xlsx east.xlsx west.xlsx
+moon run scripts/orders.mbtx wasm
+```
+
+The script generates an approved form, policy and two regional orders. It
+checks a tighter quantity threshold, missing input, altered version,
+missing note, orphan SKU, duplicate key and successful resubmission. Use
+`native` instead of `wasm` on a supported native host.
+
+`--atomic` accepts explicit paths or `--submission-dir` with a workbook
+policy. Every input sheet needs a header. A fixed-only sheet exports zero
+rows. Each sheet's `unique_by` key also applies across locally valid files
+in this batch, with both locations reported. Without a key that sheet has
+no cross-file uniqueness check. References stay within one workbook.
+
+The command emits one JSON object. Counts classify each file exactly once
+as accepted, blocked by another file, rejected by rules or unreadable.
+Omit `--include-rows` for diagnostics. Rows appear only when every file
+passes, and `--include-values` is unavailable in this mode. Exit 1 means
+rejection. Exit 2 takes priority for errors. Invalid configuration and
+batch limits fail before output. Ordinary verify still processes each
+submission independently.
+
+Library callers pass `WorkbookFile(name, bytes)` or `FileError(name, message)`
+to `inspect_batch(policy, inputs[:], include_rows=true)`. File names must
+be distinct, nonblank and at most 4,096 UTF-16 units. A batch permits 1–64
+files, 32 MB total XLSX bytes, 200,000 governed and fixed cells across
+files and 4,000,000 UTF-16 units of validated field labels and text
+(counted per row). The existing per-workbook limits also apply.

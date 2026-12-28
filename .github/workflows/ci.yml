@@ -20,12 +20,14 @@ jobs:
       - run: moon fmt --check
       - run: moon fmt --check scripts/demo.mbtx
       - run: moon fmt --check scripts/check_fixtures.mbtx
+      - run: moon fmt --check scripts/orders.mbtx
       - run: moon info
       - run: git diff --exit-code -- '*.mbti'
       - run: moon check --target all --deny-warn
       - run: moon test --target wasm --deny-warn
       - run: moon test --target wasm-gc --deny-warn
       - run: moon test --target js --deny-warn
+      - run: moon run scripts/orders.mbtx wasm
       - run: moon run scripts/demo.mbtx wasm
       - run: moon run scripts/check_fixtures.mbtx wasm
       - if: runner.os != 'Windows'
@@ -34,3 +36,5 @@ jobs:
         run: moon run scripts/demo.mbtx native
       - if: runner.os != 'Windows'
         run: moon run scripts/check_fixtures.mbtx native
+      - if: runner.os != 'Windows'
+        run: moon run scripts/orders.mbtx native

@@ -179,7 +179,8 @@ pub fn inspect_workbook(
 ) -> WorkbookSubmission raise {
   if output is RowsBySheet {
     for bound in policy.sheets {
-      guard !bound.template.headers.is_empty() else {
+      guard bound.template.rules.is_empty() ||
+        !bound.template.headers.is_empty() else {
         raise InvalidTemplate(
           "Row export requires header_row for sheet " + bound.template.sheet,
         )

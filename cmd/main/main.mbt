@@ -102,6 +102,7 @@ async fn run() -> Int32 {
   let unique_by_columns : Array[String] = []
   let mut submission_dir = None
   let mut reject_uncovered = false
+  let mut atomic_batch = false
   let mut policy_path = None
   while args.get(offset) is Some(option) && option.has_prefix("--") {
     match option {
@@ -148,6 +149,13 @@ async fn run() -> Int32 {
         submission_dir = Some(directory)
         offset += 2
       }
+      "--atomic" => {
+        guard !atomic_batch && mode == "verify" else {
+          fail("Supply --atomic once in verify mode")
+        }
+        atomic_batch = true
+        offset += 1
+      }
       "--policy" => {
         guard policy_path is None && args.get(offset + 1) is Some(path) else {
           fail("Supply --policy POLICY.json once")
@@ -168,6 +176,11 @@ async fn run() -> Int32 {
       }
       _ => fail("Unknown option " + option + "\n" + usage)
     }
+  }
+  if atomic_batch && (policy_path is None || export_format is Cells) {
+    fail(
+      "--atomic requires --policy and supports diagnostics or --include-rows",
+    )
   }
   if policy_path is Some(_) &&
     (
@@ -244,6 +257,14 @@ async fn run() -> Int32 {
       (files, Some(@fs.realpath(args[offset])))
     }
     None => (args[offset + operands:].to_owned(), None)
+  }
+  if atomic_batch {
+    return run_batch(
+      compiled_policy.unwrap(),
+      paths,
+      template_realpath,
+      export_format is Rows,
+    )
   }
   let mut exit_code = 0
   let mut reported = false

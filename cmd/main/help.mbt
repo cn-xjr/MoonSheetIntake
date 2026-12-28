@@ -14,9 +14,10 @@ fn command_usage(mode : String) -> String {
         #|  --unique-by HEADER      Require a unique key. Repeat for a composite key.
         #|  --reject-uncovered      Reject input beyond rule coverage in bound columns.
         #|  --submission-dir DIR    Read XLSX submissions from one directory.
+        #|  --atomic                Check keys across files with --policy, optionally --include-rows.
         #|  --policy POLICY.json    Use configured sheet names and validation options.
         #|
-        #|One JSON line per submission. Exit 0 on success, 1 on rejection, 2 on error.
+        #|One JSON line per submission or one report with --atomic. Exit 0 on success, 1 on rejection, 2 on error.
       )
     "describe" =>
       (

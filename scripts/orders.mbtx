@@ -1,0 +1,92 @@
+----
+import {
+  "moonbitlang/mbtexcel@0.4.0/xlsx",
+  "moonbitlang/async@0.22.9/fs",
+  "moonbitlang/async@0.22.9/shell",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+async fn main {
+  let dir = @fs.realpath(@fs.tmpdir(prefix="sheetintake-orders"))
+  let config = dir + "/policy.json"
+  let next = dir + "/next.json"
+  let template = dir + "/orders.xlsx"
+  let first = dir + "/east.xlsx"
+  let second = dir + "/west.xlsx"
+  let rules =
+    #|{"version":1,"sheets":[
+    #|{"sheet":"Orders","header_row":1,"fixed":["D1"],"unique_by":["ID"],"fields":[
+    #|{"range":"A2","type":"text"},{"range":"B2","type":"whole","min":1},{"range":"C2","type":"text","allow_blank":true}],
+    #|"conditions":[{"all":[{"field":"Qty","equals":10}],"require":"Note"}],
+    #|"references":[{"sheet":"Catalog","fields":["ID"],"target":["Code"]}]},
+    #|{"sheet":"Catalog","header_row":1,"fields":[{"range":"A2:A3","type":"text"}]}]}
+  @fs.write_file(config, rules)
+  @fs.write_file(next, rules.replace(old="\"min\":1", new="\"min\":2"))
+  let book = @xlsx.Workbook::new()
+  let orders = book.add_sheet("Orders")
+  orders.set_cell("A1", "ID")
+  orders.set_cell("B1", "Qty")
+  orders.set_cell("C1", "Note")
+  orders.set_cell("D1", "v1")
+  let catalog = book.add_sheet("Catalog")
+  catalog.set_cell("A1", "Code")
+  catalog.set_cell("A2", "SKU.01")
+  catalog.set_cell("A3", "SKU.02")
+  @fs.write_file(template, @xlsx.write(book))
+  orders.set_cell("A2", "SKU.01")
+  orders.set_cell_value("B2", Numeric(1))
+  @fs.write_file(first, @xlsx.write(book))
+  let moon = @env.get_env_var("SHEETINTAKE_MOON").unwrap_or("moon")
+  let target = @env.args().get(1).unwrap_or("wasm")
+  let base = ["run", "--target", target, "cmd/main", "--"]
+  let diff = @shell.Cmd(
+    moon,
+    base + ["compare", "--policy", config, template, next, template],
+  ).output(timeout_ms=180000)
+  assert_eq(diff.exit_code(), 1, msg=diff.stderr())
+  assert_true(diff.stdout().contains("\"impact\":\"tightened\""))
+  let cmd = base +
+    [
+      "verify", "--atomic", "--include-rows", "--policy", config, template, first,
+      second,
+    ]
+  for
+    (code, expected) in [
+      (2, "error"),
+      (1, "fixed_mismatch"),
+      (1, "conditional_required"),
+      (1, "unmatched_reference"),
+      (1, "duplicate_batch_key"),
+      (0, "SKU.02"),
+    ] {
+    match expected {
+      "error" => ()
+      "fixed_mismatch" => orders.set_cell("D1", "v2")
+      "conditional_required" => {
+        orders.set_cell("D1", "v1")
+        orders.set_cell_value("B2", Numeric(10))
+      }
+      "unmatched_reference" => {
+        orders.set_cell("C2", "approved")
+        orders.set_cell("A2", "SKU.03")
+      }
+      "duplicate_batch_key" => orders.set_cell("A2", "SKU.01")
+      _ => orders.set_cell("A2", "SKU.02")
+    }
+    if code != 2 {
+      @fs.write_file(second, @xlsx.write(book))
+    }
+    let check = @shell.Cmd(moon, cmd).output(timeout_ms=180000)
+    assert_eq(check.exit_code(), code, msg=check.stderr() + check.stdout())
+    assert_true(check.stdout().contains(expected), msg=check.stdout())
+    assert_eq(check.stdout().contains("\"sheets\":"), code == 0)
+    if code == 0 {
+      assert_true(check.stdout().contains("\"accepted\":2"))
+      assert_true(check.stdout().contains("\"Note\":\"approved\""))
+      println(check.stdout())
+    }
+  }
+  println("Order files: " + dir)
+}

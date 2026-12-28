@@ -6,6 +6,10 @@ import {
 }
 
 // Values
+pub const MAX_BATCH_BYTES : Int32 = 32_000_000
+
+pub const MAX_BATCH_FILES : Int32 = 64
+
 pub const MAX_WORKBOOK_BYTES : Int32 = 16_000_000
 
 pub fn compare_templates(Template, Template) -> TemplateDiff
@@ -21,6 +25,8 @@ pub fn compile_workbook_policy(BytesView, ArrayView[SheetPolicy]) -> WorkbookPol
 pub fn describe_template(Template) -> TemplateSummary
 
 pub fn describe_workbook_policy(WorkbookPolicy) -> @json.Json
+
+pub fn inspect_batch(WorkbookPolicy, ArrayView[BatchInput], include_rows? : Bool) -> BatchReport raise
 
 pub fn inspect_rows(Template, BytesView, skip_empty_rows? : Bool, unique_by? : String, unique_by_columns? : ArrayView[String], reject_uncovered? : Bool) -> RowSubmission raise
 
@@ -58,6 +64,35 @@ pub(all) enum AcceptedValue {
   NumberValue(Double)
 }
 pub impl @json.ToJson for AcceptedValue
+
+pub(all) struct BatchFile {
+  file : String
+  status : String
+  findings : Array[Finding]
+  error : String?
+  sheets : Array[BatchSheet]?
+}
+pub impl @json.ToJson for BatchFile
+
+pub(all) enum BatchInput {
+  WorkbookFile(String, Bytes)
+  FileError(String, String)
+}
+
+#derive(@json.ToJson)
+pub(all) struct BatchReport {
+  accepted : Int32
+  blocked : Int32
+  rejected : Int32
+  errors : Int32
+  files : Array[BatchFile]
+}
+
+#derive(@json.ToJson)
+pub(all) struct BatchSheet {
+  sheet : String
+  rows : Array[AcceptedRow]
+}
 
 #derive(@json.ToJson)
 pub(all) struct Finding {
