@@ -1,6 +1,7 @@
 ///|
 priv struct BoundSheetPolicy {
   template : Template
+  conditions : Array[RowCondition]
   fixed : Array[FixedCell]
   options : SheetPolicy
   unique_columns : Map[Int32, Int32]
@@ -122,6 +123,7 @@ fn bind_workbook(
       {
         template,
         fixed,
+        conditions: bind_conditions(template, extra.get("conditions")),
         options: { ..options, unique_by: options.unique_by.copy(), },
         unique_columns,
       }
@@ -144,6 +146,11 @@ pub fn describe_workbook_policy(policy : WorkbookPolicy) -> Json {
     "sheets": Json::array(
       policy.sheets.map(bound => {
         let options = ToJson::to_json(bound.options)
+        if options is Object(data) && !bound.conditions.is_empty() {
+          data["conditions"] = Json::array(
+            bound.conditions.map(c => c.describe()),
+          )
+        }
         if options is Object(fields) && !bound.fixed.is_empty() {
           fields["fixed"] = Json::array(
             bound.fixed.map(c => Json::string(c.address)),
@@ -179,7 +186,12 @@ pub fn inspect_workbook(
   let exports : Array[WorkbookSheetData] = []
   for bound in policy.sheets {
     let cells : Array[AcceptedCell] = []
-    let accepted = if output is DiagnosticsOnly { None } else { Some(cells) }
+    let need_rows = output is RowsBySheet || !bound.conditions.is_empty()
+    let accepted = if !need_rows && output is DiagnosticsOnly {
+      None
+    } else {
+      Some(cells)
+    }
     let issues = evaluate_sheet(
       bound.template,
       book,
@@ -190,15 +202,18 @@ pub fn inspect_workbook(
       accepted?,
     )
     findings.append(issues)
-    if findings.is_empty() {
+    if issues.is_empty() {
+      let rows = if need_rows {
+        group_accepted_rows(bound.template, cells)
+      } else {
+        []
+      }
+      check_conditions(bound, rows, findings)
       let name = bound.template.sheet
       match output {
         DiagnosticsOnly => ()
         CellsBySheet => exports.push(SheetCells(name, cells))
-        RowsBySheet =>
-          exports.push(
-            SheetRows(name, group_accepted_rows(bound.template, cells)),
-          )
+        RowsBySheet => exports.push(SheetRows(name, rows))
       }
     }
   }

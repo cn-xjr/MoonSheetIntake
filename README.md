@@ -315,3 +315,24 @@ Apache-2.0. Workbook I/O and coordinates use [mbtexcel](https://github.com/moonb
 0.22.9. Both dependencies use Apache-2.0. The demo creates fictional commercial
 data using these libraries. The workflow addresses pasted values bypassing
 Excel's validation prompts. [Microsoft data validation guidance](https://support.microsoft.com/en-gb/excel/display-or-hide-circles-around-invalid-data)
+
+## Enforce row relationships
+
+Add this member to the Orders sheet policy to require delivery instructions
+for courier orders. The second rule checks a numeric relationship (for
+example, use ordered and shipped quantities in a fulfillment form).
+
+```json
+"conditions": [
+  {"all":[{"field":"Mode","equals":"Courier"}],"require":"Note"},
+  {"left":"Shipped","op":"le","right":"Ordered"}
+]
+```
+
+Use headers from your own form. Each must govern every input row with a
+consistent type. Omit the guard for unconditional checks, or use one of
+`all` / `any` with 1–16 exact, typed, nonblank equality tests. Numeric
+comparisons support `lt le gt ge eq ne` and require both operands.
+Blank rows skipped by policy are excluded. A locally invalid sheet must be
+corrected before these checks run. Limits per sheet are 64 conditions and
+one million predicate and action evaluations across governed rows.
