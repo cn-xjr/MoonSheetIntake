@@ -106,6 +106,7 @@ fn compile_sheet_template(
   header_row : Int32?,
   layout_cache : Map[String, SheetLayout],
   cell_limit : Int32,
+  allow_empty~ : Bool = false,
 ) -> Template raise {
   guard workbook.sheet(sheet) is Some(worksheet) else {
     raise InvalidTemplate("Missing template sheet " + sheet)
@@ -184,7 +185,7 @@ fn compile_sheet_template(
       raise InvalidTemplate("Validation rule has no cell range")
     }
   }
-  guard !rules.is_empty() else {
+  guard allow_empty || !rules.is_empty() else {
     raise InvalidTemplate("No supported validation rules on sheet " + sheet)
   }
   rules.sort_by((a, b) => a.reference.compare(b.reference))
@@ -337,6 +338,7 @@ fn evaluate_sheet(
   template : Template,
   workbook : @xlsx.Workbook,
   unique_columns : Map[Int32, Int32],
+  fixed~ : Array[FixedCell] = [],
   skip_empty_rows~ : Bool,
   reject_uncovered~ : Bool,
   accepted? : Array[AcceptedCell],
@@ -367,6 +369,7 @@ fn evaluate_sheet(
   if !findings.is_empty() {
     return findings
   }
+  check_fixed(sheet, layout, fixed, findings)
   for (cell, label) in template.headers {
     let (column, row) = bounds(cell)
     if is_formula_cell(sheet, layout.formula_outputs, column, row) ||
@@ -383,7 +386,7 @@ fn evaluate_sheet(
     return findings
   }
   if reject_uncovered {
-    let uncovered = check_input_coverage(template, sheet)
+    let uncovered = check_input_coverage(template, sheet, fixed)
     if !uncovered.is_empty() {
       return uncovered
     }

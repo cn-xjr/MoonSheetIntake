@@ -2,6 +2,7 @@
 fn check_input_coverage(
   template : Template,
   sheet : @xlsx.Worksheet,
+  fixed : Array[FixedCell],
 ) -> Array[Finding] raise {
   guard template.headers.get(0) is Some((header, _)) else {
     raise InvalidTemplate("Coverage checking requires a bound header row")
@@ -12,6 +13,9 @@ fn check_input_coverage(
   for rule in template.rules {
     columns[rule.column] = ()
     covered[rule.reference] = ()
+  }
+  for cell in fixed {
+    covered[cell.address] = ()
   }
   let outside : Array[@xlsx.Cell] = []
   for cell in sheet.cells {

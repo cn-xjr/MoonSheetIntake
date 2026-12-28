@@ -7,15 +7,11 @@ async fn read_policy(
   let bytes = read_bounded_file(
     path, 65_536, "Expected a regular JSON policy file of up to 64 KiB",
   )
-  let sheets = @intake.parse_policy(@utf8.decode(bytes[:])[:])
-  if include_rows {
-    for sheet in sheets {
-      guard sheet.header_row is Some(_) else {
-        fail("Row export requires header_row for sheet " + sheet.sheet)
-      }
-    }
-  }
-  @intake.compile_workbook_policy(read_workbook(template)[:], sheets[:]) catch {
+  @intake.compile_policy(
+    read_workbook(template)[:],
+    @utf8.decode(bytes[:])[:],
+    require_rows=include_rows,
+  ) catch {
     error =>
       fail(
         "Policy " +

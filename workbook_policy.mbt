@@ -1,6 +1,7 @@
 ///|
 priv struct BoundSheetPolicy {
   template : Template
+  fixed : Array[FixedCell]
   options : SheetPolicy
   unique_columns : Map[Int32, Int32]
 }
@@ -36,6 +37,29 @@ pub fn compile_workbook_policy(
   approved : BytesView,
   sheets : ArrayView[SheetPolicy],
 ) -> WorkbookPolicy raise {
+  bind_workbook(approved, sheets, [], false)
+}
+
+///|
+/// Compile a complete JSON policy, including fixed cells. Set require_rows
+/// when the caller needs row-oriented output.
+pub fn compile_policy(
+  approved : BytesView,
+  text : StringView,
+  require_rows~ : Bool = false,
+) -> WorkbookPolicy raise {
+  let extras = []
+  let sheets = parse_settings(text, Some(extras))
+  bind_workbook(approved, sheets[:], extras, require_rows)
+}
+
+///|
+fn bind_workbook(
+  approved : BytesView,
+  sheets : ArrayView[SheetPolicy],
+  extras : Array[Map[String, Json]],
+  require_rows : Bool,
+) -> WorkbookPolicy raise {
   guard !sheets.is_empty() && sheets.length() <= 64 else {
     raise InvalidTemplate("Policy must specify 1 through 64 required sheets")
   }
@@ -44,7 +68,8 @@ pub fn compile_workbook_policy(
   let seen : Map[String, Unit] = Map([])
   let result : Array[BoundSheetPolicy] = []
   let mut remaining = 100_000
-  for options in sheets {
+  for index, options in sheets {
+    let extra = extras.get(index).unwrap_or(Map([]))
     let name = options.sheet
     guard !name.trim().is_empty() && !seen.contains(name.to_lower()) else {
       raise InvalidTemplate("Duplicate or empty required sheet: " + name)
@@ -59,21 +84,43 @@ pub fn compile_workbook_policy(
       )
     }
     let bound = try {
+      guard book.sheet(name) is Some(sheet) else {
+        raise InvalidTemplate("Missing template sheet " + name)
+      }
+      let fixed = bind_fixed(
+        sheet,
+        cached_layout(book, sheet, layout_cache),
+        extra.get("fixed"),
+        remaining,
+      )
       let template = compile_sheet_template(
         book,
         name,
         options.header_row,
         layout_cache,
-        remaining,
+        remaining - fixed.length(),
+        allow_empty=!fixed.is_empty(),
       )
       guard template.sheet == name else {
         raise InvalidTemplate(
           "Use the exact approved sheet name " + template.sheet,
         )
       }
+      if template.rules.is_empty() &&
+        (options.skip_empty_rows || options.reject_uncovered) {
+        raise InvalidTemplate("Row options require input rules")
+      }
+      if require_rows &&
+        !template.rules.is_empty() &&
+        options.header_row is None {
+        raise InvalidTemplate(
+          "Row export requires header_row for sheet " + name,
+        )
+      }
       let unique_columns = key_columns(template, None, options.unique_by[:])
       {
         template,
+        fixed,
         options: { ..options, unique_by: options.unique_by.copy(), },
         unique_columns,
       }
@@ -82,7 +129,7 @@ pub fn compile_workbook_policy(
         raise InvalidTemplate("Sheet " + name + ": " + message)
       error => raise error
     }
-    remaining -= bound.template.rules.length()
+    remaining -= bound.template.rules.length() + bound.fixed.length()
     result.push(bound)
   }
   { sheets: result, }
@@ -95,8 +142,14 @@ pub fn describe_workbook_policy(policy : WorkbookPolicy) -> Json {
     "version": Json::number(1),
     "sheets": Json::array(
       policy.sheets.map(bound => {
+        let options = ToJson::to_json(bound.options)
+        if options is Object(fields) && !bound.fixed.is_empty() {
+          fields["fixed"] = Json::array(
+            bound.fixed.map(c => Json::string(c.address)),
+          )
+        }
         Json::object({
-          "options": ToJson::to_json(bound.options),
+          "options": options,
           "template": ToJson::to_json(describe_template(bound.template)),
         })
       }),
@@ -132,6 +185,7 @@ pub fn inspect_workbook(
       bound.unique_columns,
       skip_empty_rows=bound.options.skip_empty_rows,
       reject_uncovered=bound.options.reject_uncovered,
+      fixed=bound.fixed,
       accepted?,
     )
     findings.append(issues)

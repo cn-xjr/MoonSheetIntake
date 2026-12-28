@@ -157,6 +157,21 @@ are reported before the batch starts. The workbook policy supports up to
 100,000 governed cells in total. The library exposes `parse_policy`,
 `compile_workbook_policy`, `describe_workbook_policy`, and `inspect_workbook`.
 
+## Protect template identity
+
+Add `"fixed":["F1","A3:B12"]` to a sheet in the policy to pin a version
+label or prefilled item IDs. Each address must match the approved value and
+type, even on skipped rows. A missing cell differs from empty text. Text,
+finite numbers and booleans are supported. Merges, formulas and error values
+cannot serve as approved literals. Submitted changes report `fixed_mismatch`
+without disclosing the value. Only cells with input rules enter exports.
+A fixed-only sheet can serve as a version page. Fixed ranges must be disjoint
+and count toward the shared 100,000-cell budget in addition to input rules.
+
+Use `compile_policy(approved[:], json_text[:])` for complete JSON policies.
+The original `parse_policy` and `compile_workbook_policy` pair supports the
+basic SheetPolicy fields and rejects extensions it cannot represent.
+
 ## Review the approved policy
 
 ```sh

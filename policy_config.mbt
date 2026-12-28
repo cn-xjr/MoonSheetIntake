@@ -68,6 +68,7 @@ fn policy_integer(value : Json) -> Int32? {
 fn parse_sheet_policy(
   value : Json,
   context : String,
+  extensions : Map[String, Json]?,
 ) -> SheetPolicy raise IntakeError {
   guard value is Object(fields) else {
     raise InvalidTemplate(context + " must be an object")
@@ -79,6 +80,7 @@ fn parse_sheet_policy(
       | "skip_empty_rows"
       | "unique_by"
       | "reject_uncovered" => ()
+      "fixed" if extensions is Some(extra) => extra[key] = fields[key]
       _ => raise InvalidTemplate("Unknown policy field " + context + "." + key)
     }
   }
@@ -120,6 +122,14 @@ fn parse_sheet_policy(
 ///|
 /// Parse a versioned policy. Unknown and duplicate JSON fields are errors.
 pub fn parse_policy(text : StringView) -> Array[SheetPolicy] raise IntakeError {
+  parse_settings(text, None)
+}
+
+///|
+fn parse_settings(
+  text : StringView,
+  extensions : Array[Map[String, Json]]?,
+) -> Array[SheetPolicy] raise IntakeError {
   guard text.length() <= 65_536 && @utf8.encode(text).length() <= 65_536 else {
     raise InvalidTemplate("Policy exceeds 64 KiB")
   }
@@ -151,6 +161,18 @@ pub fn parse_policy(text : StringView) -> Array[SheetPolicy] raise IntakeError {
     raise InvalidTemplate("Policy must specify 1 through 64 required sheets")
   }
   sheets.mapi((index, item) => {
-    parse_sheet_policy(item, "sheets[" + index.to_string() + "]")
+    let extra : Map[String, Json] = Map([])
+    if extensions is Some(all) {
+      all.push(extra)
+    }
+    parse_sheet_policy(
+      item,
+      "sheets[" + index.to_string() + "]",
+      if extensions is Some(_) {
+        Some(extra)
+      } else {
+        None
+      },
+    )
   })
 }

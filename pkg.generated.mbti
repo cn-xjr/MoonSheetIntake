@@ -10,6 +10,8 @@ pub const MAX_WORKBOOK_BYTES : Int32 = 16_000_000
 
 pub fn compare_templates(Template, Template) -> TemplateDiff
 
+pub fn compile_policy(BytesView, StringView, require_rows? : Bool) -> WorkbookPolicy raise
+
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
 
 pub fn compile_workbook_policy(BytesView, ArrayView[SheetPolicy]) -> WorkbookPolicy raise
