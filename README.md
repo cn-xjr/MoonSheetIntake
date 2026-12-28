@@ -141,6 +141,12 @@ moon run --target wasm cmd/main -- describe --policy policy.json approved.xlsx
 moon run --target wasm cmd/main -- verify --policy policy.json --include-rows approved.xlsx returned.xlsx
 ```
 
+Policy files and the library's policy parser accept up to 65,536 UTF-8 bytes.
+The version must equal 1 and each supplied header row must be an integer
+from 1 through 1,048,576. Both fields are checked exactly in decimal.
+For example, 10e-1 denotes 1, while 1.00000000000000001 fails before any
+submission is processed.
+
 Every listed sheet is required. Findings include the sheet and cell. Export
 fields appear under `sheets` only after the entire submitted workbook passes.
 Sheet order follows the policy. Unlisted sheets are outside the policy.

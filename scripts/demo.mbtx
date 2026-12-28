@@ -106,6 +106,48 @@ async fn main {
     ),
   )
   let policy_base = ["run", "--target", target, "cmd/main", "--"]
+  let numeric_policy = directory + "/numeric-policy.json"
+  for
+    (version, row, field) in [
+      ("1.00000000000000001", "1", "version"),
+      ("1", "1.00000000000000001", "sheets[0].header_row"),
+    ] {
+    @fs.write_file(
+      numeric_policy,
+      "{\"version\":" +
+      version +
+      ",\"sheets\":[{\"sheet\":\"Quote\",\"header_row\":" +
+      row +
+      "}]}",
+    )
+    for
+      args in [
+        ["describe", "--policy", numeric_policy, workbook_path],
+        [
+          "verify", "--policy", numeric_policy, "--include-rows", workbook_path,
+          workbook_path,
+        ],
+      ] {
+      let invalid = @shell.Cmd(moon, policy_base + args).output(
+        timeout_ms=180000,
+      )
+      assert_eq(invalid.exit_code(), 2, msg=invalid.stderr())
+      assert_true(invalid.stdout().is_empty())
+      assert_true(invalid.stderr().contains(field), msg=invalid.stderr())
+    }
+  }
+  @fs.write_file(
+    numeric_policy, "{\"version\":10e-1,\"sheets\":[{\"sheet\":\"Quote\",\"header_row\":1.0}]}",
+  )
+  let retry = @shell.Cmd(
+    moon,
+    policy_base +
+    [
+      "verify", "--policy", numeric_policy, "--include-rows", workbook_path, workbook_path,
+    ],
+  ).output(timeout_ms=180000)
+  assert_eq(retry.exit_code(), 0, msg=retry.stderr() + retry.stdout())
+  assert_true(retry.stdout().contains("\"Supplier SKU\":\"SKU-042\""))
   let workbook_report = @shell.Cmd(
     moon,
     policy_base +

@@ -24,6 +24,47 @@ fn policy_flag(
 }
 
 ///|
+// The JSON parser has already checked the grammar. Keep the decimal token
+// until we know it represents a positive integer with at most seven digits.
+// Binary64 alone would turn 1.00000000000000001 into 1.
+fn policy_integer(value : Json) -> Int32? {
+  guard value is Number(_, repr=Some(raw)) && !raw.has_prefix("-") else {
+    return None
+  }
+  let end = raw.find_by(c => c == 'e' || c == 'E').unwrap_or(raw.length())
+  let exponent = if end == raw.length() {
+    0
+  } else {
+    @string.parse_int(raw[end + 1:], radix=10) catch {
+      _ => return None
+    }
+  }
+  // No mantissa within the policy byte limit can offset a larger exponent.
+  guard exponent >= -65_536 && exponent <= 65_536 else { return None }
+  let mantissa = raw[:end]
+  let fraction = match mantissa.find(".") {
+    Some(dot) => end - dot - 1
+    None => 0
+  }
+  let digits = mantissa.replace(old=".", new="").trim_start(chars="0")
+  let significant = digits.trim_end(chars="0")
+  let shift = exponent - fraction + (digits.length() - significant.length())
+  guard !significant.is_empty() &&
+    shift >= 0 &&
+    significant.length() + shift <= 7 else {
+    return None
+  }
+  let mut result = 0
+  for c in significant {
+    result = result * 10 + (c.to_int() - '0'.to_int())
+  }
+  for _ in 0..<shift {
+    result *= 10
+  }
+  Some(result)
+}
+
+///|
 fn parse_sheet_policy(
   value : Json,
   context : String,
@@ -46,9 +87,8 @@ fn parse_sheet_policy(
   }
   let header_row = match fields.get("header_row") {
     None => None
-    Some(Number(row, ..)) if row >= 1 &&
-      row <= 1_048_576 &&
-      row == row.to_int().to_double() => Some(row.to_int())
+    Some(number) if policy_integer(number) is Some(row) && row <= 1_048_576 =>
+      Some(row)
     _ =>
       raise InvalidTemplate(
         context + ".header_row must be an integer from 1 through 1048576",
@@ -80,10 +120,14 @@ fn parse_sheet_policy(
 ///|
 /// Parse a versioned policy. Unknown and duplicate JSON fields are errors.
 pub fn parse_policy(text : StringView) -> Array[SheetPolicy] raise IntakeError {
-  guard text.length() <= 65_536 else {
+  guard text.length() <= 65_536 && @utf8.encode(text).length() <= 65_536 else {
     raise InvalidTemplate("Policy exceeds 64 KiB")
   }
-  let value = @json.parse(text, reject_duplicate_keys=true) catch {
+  let value = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     _ =>
       raise InvalidTemplate(
         "Invalid policy JSON (check syntax and duplicate keys)",
@@ -97,7 +141,8 @@ pub fn parse_policy(text : StringView) -> Array[SheetPolicy] raise IntakeError {
       raise InvalidTemplate("Unknown policy field " + key)
     }
   }
-  guard fields.get("version") is Some(Number(1.0, ..)) else {
+  guard fields.get("version") is Some(version) &&
+    policy_integer(version) == Some(1) else {
     raise InvalidTemplate("Policy version must be 1")
   }
   guard fields.get("sheets") is Some(Array(sheets)) &&
