@@ -1,10 +1,26 @@
-# MoonSheetIntake · 回表验收
+# MoonSheetIntake · Excel 回表校验
 
 Validate returned XLSX forms against cell rules in the approved workbook.
 The library and CLI help teams check supplier quotes, registration sheets and
 other fixed-layout submissions before importing their values.
 
-## Quick start · 快速验收
+Keep the approved template separate from returned files. A supplier can
+paste an invalid quantity into Excel or change the dropdown in the returned
+workbook. MoonSheetIntake checks the values against your approved rules.
+
+| Task | CLI | MoonBit entry points |
+| --- | --- | --- |
+| Check one form and import typed rows | `verify --header-row 1 --include-rows` | `compile_template`, `inspect_rows` |
+| Review the accepted inputs | `describe --policy` | `compile_policy`, `describe_workbook_policy` |
+| Check fixed IDs, conditional fields and cross-sheet keys | `verify --policy` | `compile_policy`, `inspect_workbook` |
+| Compare two policy versions | `compare --policy` | `compare_workbook_policies` |
+| Reject the whole delivery on duplicate keys or errors | `verify --policy FILE --atomic` | `inspect_batch` |
+
+Use the [Mooncakes library](https://mooncakes.io/docs/cn-xjr/moonsheetintake)
+from an application or run the CLI from a source checkout. The library
+accepts workbook bytes. The CLI handles files and directories.
+
+## Quick start · 快速上手
 
 安装 MoonBit 1.0.0-rc3 后，从源码运行下面的演示，无需准备 Excel 文件。演示会生成报价模板和回表，
 然后验证模板对比、合格数据导出、错误定位及批处理恢复。
@@ -18,6 +34,22 @@ moon run scripts/demo.mbtx wasm
 
 The demo prints its generated workbook directory and JSON results. For the full
 test matrix, see the [GitHub Actions workflow](.github/workflows/ci.yml).
+
+### Import supplier quotes
+
+From the repository root, try the checked-in Excel files. No spreadsheet
+editor is required. This example deliberately submits a bad quote first.
+
+```sh
+moon run --target wasm cmd/main -- verify --header-row 1 --include-rows fixtures/xlsx/excel-quote-template.xlsx Quote fixtures/xlsx/excel-quote-rejected.xlsx fixtures/xlsx/excel-quote-accepted.xlsx
+```
+
+Expect exit **1** and two JSON lines. The first line reports an invalid
+currency at A2, a nonpositive price at C2 and a quantity above 100 at B3.
+It contains no rows. The second line contains two accepted rows, including
+`{"row":2,"fields":{"Currency":"EUR","Quantity":1,"Unit Price":19.95}}`.
+Remove the rejected filename to get exit **0**. Use the separate
+`--atomic` workflow below if the two files must be released together.
 
 Run `moon run scripts/check_fixtures.mbtx wasm` to test XLSX files from Excel
 and LibreOffice, plus openpyxl and XlsxWriter. The fixture notes list sources, licenses, and expected results.
@@ -179,14 +211,17 @@ no native Excel validations. Save the following as `orders.json` and run
 `moon run --target wasm cmd/main -- describe --policy orders.json orders.xlsx`.
 
 ```json
-{"version":1,"sheets":[{"sheet":"Orders","header_row":1,"fields":[
+{"version":1,"sheets":[{"sheet":"Orders","header_row":1,"skip_empty_rows":true,"fields":[
   {"range":"A2:A50","type":"text","min":3,"max":12},
   {"range":"B2:B50","type":"whole","min":0},
   {"range":"C2:C50","type":"decimal","min":0,"allow_blank":true},
-  {"range":"D2:D50","type":"text","enum":["Pickup","Courier"]}
+  {"range":"D2:D50","type":"text","enum":["Pickup","Courier"]},
+  {"range":"E2:E50","type":"text","allow_blank":true}
 ]}]}
 ```
 
+Use the headers `ID`, `Qty`, `Price`, `Mode` and `Note` in A1:E1.
+Completely empty input rows are skipped in this example.
 Each sheet supports up to 1,024 field definitions. Each uses one uppercase
 A1 rectangle. Bounds are inclusive and optional. Whole numbers are signed
 32-bit integers and decimals are finite binary64 numbers. Text bounds count
@@ -226,19 +261,75 @@ The library exposes the same check as `compare_templates(previous, candidate)`.
 
 ## Library
 
-To use the library from a checkout, place your app and `MoonSheetIntake` next
-to each other and run `moon work init app MoonSheetIntake` in their parent
-directory. Add `"cn-xjr/moonsheetintake@0.1.0"` to your app's `moon.mod`
-`import` block and `"cn-xjr/moonsheetintake" @intake` to its package import
-block. The workspace resolves the library from the local checkout.
-[MoonBit module configuration](https://docs.moonbitlang.com/en/stable/toolchain/moon/module.html)
+### Install from Mooncakes
+
+With MoonBit 1.0.0-rc3, create a consumer outside the source checkout.
+In an existing module, run only the last two commands.
+
+```sh
+moon new --user local --name quote_demo quote_demo
+cd quote_demo
+moon update
+moon add cn-xjr/moonsheetintake@0.1.0
+```
+
+Add this import to the root `moon.pkg` and the function below to
+`quote_demo.mbt`. Your application supplies the two XLSX files as bytes.
 
 ```moonbit
-fn read_registration(approved : Bytes, returned : Bytes) -> @intake.RowSubmission raise {
+import {
+  "cn-xjr/moonsheetintake" @intake,
+}
+```
+
+```moonbit
+pub fn read_registration(approved : Bytes, returned : Bytes) -> @intake.RowSubmission raise {
   let template = @intake.compile_template(approved[:], "Registration", header_row=1)
   @intake.inspect_rows(template, returned[:])
 }
 ```
+
+### Reject and correct a registration
+
+For this test only, run `moon add moonbitlang/mbtexcel@0.4.0` to create
+the workbook in memory. Append the following block to the same `moon.pkg`.
+
+```moonbit
+import {
+  "moonbitlang/mbtexcel/xlsx",
+} for "test"
+```
+
+Save as `registration_test.mbt` and run `moon test --target wasm --deny-warn`.
+The first submission must identify the exact cell. Correcting that cell
+must return the original text through the approved header.
+
+```moonbit
+///|
+test "correct an invalid registration" {
+  let book = @xlsx.Workbook::new()
+  let sheet = book.add_sheet("Registration")
+  sheet.set_cell("A1", "Session")
+  sheet.add_data_validation_list("A2", ["Morning", "Afternoon"], allow_blank=false)
+  let approved = @xlsx.write(book)
+  sheet.set_cell("A2", "Evening")
+  guard @quote_demo.read_registration(approved, @xlsx.write(book))
+    is RejectedRows([issue]) else {
+    fail("Expected one invalid session")
+  }
+  assert_eq((issue.cell, issue.code), ("A2", "invalid_value"))
+  sheet.set_cell("A2", "Morning")
+  guard @quote_demo.read_registration(approved, @xlsx.write(book))
+    is AcceptedRows([row]) else {
+    fail("Expected one corrected row")
+  }
+  assert_true(row.fields.get("Session") is Some(Text("Morning")))
+}
+```
+
+For local development, place the consumer and the checkout side by side
+and run `moon work init quote_demo MoonSheetIntake` in their parent directory.
+This resolves the library from the local checkout instead of Mooncakes.
 
 Consumers can match `AcceptedRows(rows)` for typed import data or
 `RejectedRows(findings)` for cell-level diagnostics. Unreadable input raises
@@ -318,16 +409,18 @@ Excel's validation prompts. [Microsoft data validation guidance](https://support
 
 ## Enforce row relationships
 
-Add this member to the Orders sheet policy to require delivery instructions
-for courier orders. The second rule checks a numeric relationship (for
-example, use ordered and shipped quantities in a fulfillment form).
+Add this member alongside `fields` in the Orders example to require delivery
+instructions for courier orders.
 
 ```json
 "conditions": [
-  {"all":[{"field":"Mode","equals":"Courier"}],"require":"Note"},
-  {"left":"Shipped","op":"le","right":"Ordered"}
+  {"all":[{"field":"Mode","equals":"Courier"}],"require":"Note"}
 ]
 ```
+
+On a fulfillment sheet with numeric `Shipped` and `Ordered` columns, use
+`{"left":"Shipped","op":"le","right":"Ordered"}` as a condition to prevent
+shipping more than the ordered quantity.
 
 Use headers from your own form. Each must govern every input row with a
 consistent type. Omit the guard for unconditional checks, or use one of
