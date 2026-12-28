@@ -336,3 +336,21 @@ comparisons support `lt le gt ge eq ne` and require both operands.
 Blank rows skipped by policy are excluded. A locally invalid sheet must be
 corrected before these checks run. Limits per sheet are 64 conditions and
 one million predicate and action evaluations across governed rows.
+
+## Match rows across sheets
+
+For each order to name an existing catalog entry, include both sheets
+in the policy and add this member to Orders.
+
+```json
+"references":[{"fields":["ID","Mode"],"sheet":"Catalog","target":["Code","Kind"]}]
+```
+
+The destination may appear later in the policy. Keys contain 1–16 distinct
+headers on each side and match by position, with no text/number coercion.
+Both sides require nonblank components on active rows. Parent keys must
+be unique even when no order uses them. Checks run after local validation
+succeeds on every sheet. A missing match, duplicate target or blank key
+blocks the entire workbook. Each sheet can declare up to 32 references.
+The sum of governed cell counts on both sides across all references may
+not exceed one million.

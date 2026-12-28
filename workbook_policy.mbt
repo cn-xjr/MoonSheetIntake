@@ -10,6 +10,7 @@ priv struct BoundSheetPolicy {
 ///|
 /// Approved templates and options for all required sheets.
 pub struct WorkbookPolicy {
+  priv links : Array[Reference]
   priv sheets : Array[BoundSheetPolicy]
 }
 
@@ -135,7 +136,7 @@ fn bind_workbook(
     remaining -= bound.template.rules.length() + bound.fixed.length()
     result.push(bound)
   }
-  { sheets: result, }
+  { sheets: result, links: bind_references(result, extras), }
 }
 
 ///|
@@ -146,6 +147,10 @@ pub fn describe_workbook_policy(policy : WorkbookPolicy) -> Json {
     "sheets": Json::array(
       policy.sheets.map(bound => {
         let options = ToJson::to_json(bound.options)
+        let links = policy.links.filter(l => l.source == bound.template.sheet)
+        if options is Object(info) && !links.is_empty() {
+          info["references"] = Json::array(links.map(l => l.describe()))
+        }
         if options is Object(data) && !bound.conditions.is_empty() {
           data["conditions"] = Json::array(
             bound.conditions.map(c => c.describe()),
@@ -183,10 +188,17 @@ pub fn inspect_workbook(
   }
   let book = read_intake_workbook(submission)
   let findings : Array[Finding] = []
+  let records : Map[String, Array[AcceptedRow]] = Map([])
+  for link in policy.links {
+    records[link.sheet] = []
+    records[link.source] = []
+  }
   let exports : Array[WorkbookSheetData] = []
   for bound in policy.sheets {
     let cells : Array[AcceptedCell] = []
-    let need_rows = output is RowsBySheet || !bound.conditions.is_empty()
+    let need_rows = records.contains(bound.template.sheet) ||
+      output is RowsBySheet ||
+      !bound.conditions.is_empty()
     let accepted = if !need_rows && output is DiagnosticsOnly {
       None
     } else {
@@ -210,12 +222,18 @@ pub fn inspect_workbook(
       }
       check_conditions(bound, rows, findings)
       let name = bound.template.sheet
+      if records.contains(name) {
+        records[name] = rows
+      }
       match output {
         DiagnosticsOnly => ()
         CellsBySheet => exports.push(SheetCells(name, cells))
         RowsBySheet => exports.push(SheetRows(name, rows))
       }
     }
+  }
+  if findings.is_empty() {
+    check_references(policy.links, records, findings)
   }
   if findings.is_empty() {
     WorkbookAccepted(exports)

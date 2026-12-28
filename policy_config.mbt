@@ -84,8 +84,8 @@ fn parse_sheet_policy(
       | "skip_empty_rows"
       | "unique_by"
       | "reject_uncovered" => ()
-      "fixed" | "fields" | "conditions" if extensions is Some(extra) =>
-        extra[key] = fields[key]
+      "fixed" | "fields" | "conditions" | "references" if extensions
+        is Some(extra) => extra[key] = fields[key]
       _ => raise InvalidTemplate("Unknown policy field " + context + "." + key)
     }
   }
