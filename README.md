@@ -172,6 +172,30 @@ Use `compile_policy(approved[:], json_text[:])` for complete JSON policies.
 The original `parse_policy` and `compile_workbook_policy` pair supports the
 basic SheetPolicy fields and rejects extensions it cannot represent.
 
+## Add input rules to an existing form
+
+A policy can supply missing rules on a worksheet, including a workbook with
+no native Excel validations. Save the following as `orders.json` and run
+`moon run --target wasm cmd/main -- describe --policy orders.json orders.xlsx`.
+
+```json
+{"version":1,"sheets":[{"sheet":"Orders","header_row":1,"fields":[
+  {"range":"A2:A50","type":"text","min":3,"max":12},
+  {"range":"B2:B50","type":"whole","min":0},
+  {"range":"C2:C50","type":"decimal","min":0,"allow_blank":true},
+  {"range":"D2:D50","type":"text","enum":["Pickup","Courier"]}
+]}]}
+```
+
+Each sheet supports up to 1,024 field definitions. Each uses one uppercase
+A1 rectangle. Bounds are inclusive and optional. Whole numbers are signed
+32-bit integers and decimals are finite binary64 numbers. Text bounds count
+length, with the same Unicode checks as native rules. Text enumerations allow
+1–1,024 distinct nonempty strings, all within the specified length bounds.
+Fields are required unless `allow_blank` is true. Overlap with another field
+or a native rule is an error. All inputs share the same coverage, header,
+key, row skipping and workbook budget checks.
+
 ## Review the approved policy
 
 ```sh

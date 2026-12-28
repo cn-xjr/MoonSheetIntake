@@ -100,6 +100,7 @@ fn bind_workbook(
         layout_cache,
         remaining - fixed.length(),
         allow_empty=!fixed.is_empty(),
+        external=external_fields(extra.get("fields")),
       )
       guard template.sheet == name else {
         raise InvalidTemplate(

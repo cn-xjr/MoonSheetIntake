@@ -107,6 +107,7 @@ fn compile_sheet_template(
   layout_cache : Map[String, SheetLayout],
   cell_limit : Int32,
   allow_empty~ : Bool = false,
+  external~ : Array[InputDefinition] = [],
 ) -> Template raise {
   guard workbook.sheet(sheet) is Some(worksheet) else {
     raise InvalidTemplate("Missing template sheet " + sheet)
@@ -119,11 +120,17 @@ fn compile_sheet_template(
   if header_row is Some(row) && (row < 1 || row > 1_048_576) {
     raise InvalidTemplate("Header row is outside XLSX limits")
   }
-  for definition_id, definition in worksheet.get_data_validations() {
-    let constraint = compile_constraint(
-      workbook, worksheet, definition, layout_cache,
-    )
-    for block in definition.sqref.split(" ") {
+  let definitions : Array[InputDefinition] = worksheet
+    .get_data_validations()
+    .map(rule => {
+      ranges: rule.sqref,
+      allow_blank: rule.allow_blank,
+      constraint: compile_constraint(workbook, worksheet, rule, layout_cache),
+    })
+  definitions.append(external)
+  for definition_id, definition in definitions {
+    let constraint = definition.constraint
+    for block in definition.ranges.split(" ") {
       if block.is_empty() {
         continue
       }
@@ -181,7 +188,7 @@ fn compile_sheet_template(
         }
       }
     }
-    if definition.sqref.trim().is_empty() {
+    if definition.ranges.trim().is_empty() {
       raise InvalidTemplate("Validation rule has no cell range")
     }
   }

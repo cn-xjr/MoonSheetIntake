@@ -39,6 +39,7 @@ pub(all) struct TemplateSummary {
 ///|
 fn NumericRule::operands(self : NumericRule) -> (String, Array[Json]) {
   let (op, values) = match self {
+    AnyFinite => ("any", [])
     InRange(lo, hi) => ("between", [lo, hi])
     OutsideRange(lo, hi) => ("notBetween", [lo, hi])
     Exactly(limit) => ("equal", [limit])

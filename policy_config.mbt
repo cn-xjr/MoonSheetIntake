@@ -24,13 +24,18 @@ fn policy_flag(
 }
 
 ///|
-// The JSON parser has already checked the grammar. Keep the decimal token
-// until we know it represents a positive integer with at most seven digits.
-// Binary64 alone would turn 1.00000000000000001 into 1.
 fn policy_integer(value : Json) -> Int32? {
-  guard value is Number(_, repr=Some(raw)) && !raw.has_prefix("-") else {
-    return None
-  }
+  guard exact_i32(value) is Some(n) && n > 0 else { return None }
+  Some(n)
+}
+
+///|
+// Normalize a grammar-checked decimal token before converting to Int32.
+// Binary64 alone would turn 1.00000000000000001 into 1.
+fn exact_i32(value : Json) -> Int32? {
+  guard value is Number(_, repr=Some(token)) else { return None }
+  let negative = token.has_prefix("-")
+  let raw = if negative { token[1:].to_owned() } else { token }
   let end = raw.find_by(c => c == 'e' || c == 'E').unwrap_or(raw.length())
   let exponent = if end == raw.length() {
     0
@@ -47,21 +52,20 @@ fn policy_integer(value : Json) -> Int32? {
     None => 0
   }
   let digits = mantissa.replace(old=".", new="").trim_start(chars="0")
+  if digits.is_empty() {
+    return Some(0)
+  }
   let significant = digits.trim_end(chars="0")
   let shift = exponent - fraction + (digits.length() - significant.length())
   guard !significant.is_empty() &&
     shift >= 0 &&
-    significant.length() + shift <= 7 else {
+    significant.length() + shift <= 10 else {
     return None
   }
-  let mut result = 0
-  for c in significant {
-    result = result * 10 + (c.to_int() - '0'.to_int())
-  }
-  for _ in 0..<shift {
-    result *= 10
-  }
-  Some(result)
+  let signed = (if negative { "-" } else { "" }) +
+    significant.to_owned() +
+    "0".repeat(shift)
+  Some(@string.parse_int(signed, radix=10) catch { _ => return None })
 }
 
 ///|
@@ -80,7 +84,8 @@ fn parse_sheet_policy(
       | "skip_empty_rows"
       | "unique_by"
       | "reject_uncovered" => ()
-      "fixed" if extensions is Some(extra) => extra[key] = fields[key]
+      "fixed" | "fields" if extensions is Some(extra) =>
+        extra[key] = fields[key]
       _ => raise InvalidTemplate("Unknown policy field " + context + "." + key)
     }
   }

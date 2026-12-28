@@ -1,6 +1,7 @@
 ///|
 #derive(Eq)
 priv enum NumericRule {
+  AnyFinite
   InRange(Double, Double)
   OutsideRange(Double, Double)
   Exactly(Double)
@@ -109,6 +110,7 @@ fn compile_numeric_rule(
 ///|
 fn NumericRule::accepts(self : NumericRule, value : Double) -> Bool {
   match self {
+    AnyFinite => true
     InRange(first, last) => first <= value && value <= last
     OutsideRange(first, last) => value < first || value > last
     Exactly(limit) => value == limit
@@ -134,6 +136,7 @@ fn NumericRule::describe(
     }
   }
   let comparison = match self {
+    AnyFinite => "of any permitted size"
     InRange(first, last) => "from \{show(first)} through \{show(last)}"
     OutsideRange(first, last) => "outside \{show(first)} through \{show(last)}"
     Exactly(limit) => "equal to \{show(limit)}"
