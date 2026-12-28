@@ -9,9 +9,9 @@ priv struct BoundSheetPolicy {
 
 ///|
 /// Approved templates and options for all required sheets.
-pub struct WorkbookPolicy {
-  priv links : Array[Reference]
-  priv sheets : Array[BoundSheetPolicy]
+struct WorkbookPolicy {
+  links : Array[Reference]
+  sheets : Array[BoundSheetPolicy]
 }
 
 ///|

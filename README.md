@@ -6,7 +6,7 @@ other fixed-layout submissions before importing their values.
 
 ## Quick start · 快速验收
 
-安装 MoonBit 1.0.0-rc1 后，从源码运行下面的演示，无需准备 Excel 文件。演示会生成报价模板和回表，
+安装 MoonBit 1.0.0-rc3 后，从源码运行下面的演示，无需准备 Excel 文件。演示会生成报价模板和回表，
 然后验证模板对比、合格数据导出、错误定位及批处理恢复。
 
 ```sh
@@ -253,7 +253,7 @@ Use `inspect_submission(template, bytes)` to receive typed cells for a passing
 submission or findings for a rejected one. Both APIs use the same rule checks.
 Use `describe_template(template)` for the same policy report as the CLI.
 
-The first release takes one worksheet with fixed cell addresses. It supports
+The single-sheet API takes one worksheet with fixed cell addresses. It supports
 dropdown lists matched exactly, static numeric comparisons, static text length, the
 Excel blank policy, and space-separated A1 ranges with up to 100,000 covered
 cells. The CLI accepts regular files up to 16 MB. Unsupported rule kinds,

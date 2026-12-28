@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "cn-xjr/moonsheetintake"
 
 import {
@@ -142,9 +142,7 @@ pub(all) enum Submission {
   Rejected(Array[Finding])
 }
 
-pub struct Template {
-  // private fields
-}
+type Template
 
 #derive(@json.ToJson)
 pub(all) struct TemplateDiff {
@@ -175,9 +173,7 @@ pub(all) enum WorkbookExport {
   RowsBySheet
 }
 
-pub struct WorkbookPolicy {
-  // private fields
-}
+type WorkbookPolicy
 
 pub(all) enum WorkbookSheetData {
   SheetCells(String, Array[AcceptedCell])

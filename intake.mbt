@@ -23,11 +23,11 @@ priv struct Rule {
 }
 
 ///|
-pub struct Template {
-  priv sheet : String
-  priv rules : Array[Rule]
-  priv regions : Array[RuleRegion]
-  priv headers : Array[(String, String)]
+struct Template {
+  sheet : String
+  rules : Array[Rule]
+  regions : Array[RuleRegion]
+  headers : Array[(String, String)]
 }
 
 ///|
