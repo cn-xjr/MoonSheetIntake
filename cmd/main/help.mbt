@@ -27,6 +27,7 @@ fn command_usage(mode : String) -> String {
     "compare" =>
       (
         #|Usage: sheetintake compare [--header-row N] BASE.xlsx CANDIDATE.xlsx SHEET
+        #|       sheetintake compare --policy OLD.json BASE.xlsx NEW.json CANDIDATE.xlsx
         #|Write the policy changes as JSON. Exit 0 if identical, 1 if changed, 2 on error.
       )
     _ =>

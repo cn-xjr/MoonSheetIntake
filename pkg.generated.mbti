@@ -10,6 +10,8 @@ pub const MAX_WORKBOOK_BYTES : Int32 = 16_000_000
 
 pub fn compare_templates(Template, Template) -> TemplateDiff
 
+pub fn compare_workbook_policies(WorkbookPolicy, WorkbookPolicy) -> Array[WorkbookChange]
+
 pub fn compile_policy(BytesView, StringView, require_rows? : Bool) -> WorkbookPolicy raise
 
 pub fn compile_template(BytesView, String, header_row? : Int32) -> Template raise
@@ -122,6 +124,14 @@ pub(all) struct TemplateSummary {
   covered_cells : Int32
   headers : Array[HeaderSummary]
   rules : Array[RuleSummary]
+}
+
+#derive(@json.ToJson)
+pub(all) struct WorkbookChange {
+  sheet : String
+  cell : String
+  code : String
+  impact : String
 }
 
 pub(all) enum WorkbookExport {

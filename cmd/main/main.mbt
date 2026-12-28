@@ -149,10 +149,8 @@ async fn run() -> Int32 {
         offset += 2
       }
       "--policy" => {
-        guard mode != "compare" &&
-          policy_path is None &&
-          args.get(offset + 1) is Some(path) else {
-          fail("Supply --policy POLICY.json once in verify or describe mode")
+        guard policy_path is None && args.get(offset + 1) is Some(path) else {
+          fail("Supply --policy POLICY.json once")
         }
         policy_path = Some(path)
         offset += 2
@@ -191,6 +189,15 @@ async fn run() -> Int32 {
   let remaining = args.length() - offset
   if mode == "compare" {
     guard remaining == 3 else { fail(usage) }
+    if policy_path is Some(base) {
+      let previous = read_policy(base, args[offset], false)
+      let candidate = read_policy(args[offset + 1], args[offset + 2], false)
+      let changes = @intake.compare_workbook_policies(previous, candidate)
+      @stdio.stdout.write(
+        Json::object({ "changes": ToJson::to_json(changes) }).stringify() + "\n",
+      )
+      return if changes.is_empty() { 0 } else { 1 }
+    }
     let sheet = args[offset + 2]
     let previous = read_template(args[offset], sheet, header_row)
     let candidate = read_template(args[offset + 1], sheet, header_row)

@@ -354,3 +354,25 @@ succeeds on every sheet. A missing match, duplicate target or blank key
 blocks the entire workbook. Each sheet can declare up to 32 references.
 The sum of governed cell counts on both sides across all references may
 not exceed one million.
+
+## Review a policy rollout
+
+```sh
+moon run --target wasm cmd/main -- compare --policy old.json old.xlsx new.json new.xlsx
+```
+
+Compile both versions with their own workbook. The `changes` array (also
+available via `compare_workbook_policies`) is ordered by sheet, A1 string
+and change code. Each impact describes a single rule in isolation.
+
+- `tightened` and `loosened` indicate the direction of a restriction, such
+  as narrowing an inclusive interval or removing a fixed cell.
+- `incompatible` flags structural changes, including exported sheet order,
+  cell coverage, bound headers, rule kind or a different fixed value.
+- `review` covers mixed directions, row skipping and unproven relationships.
+
+The comparison ignores rule provenance, equivalent range splitting, key
+order, paired reference order, guard order and dropdown order. Fixed values
+are never printed. Exit 0 means no detected policy change, 1 means changes
+and 2 indicates a read or compilation error. This is a review aid, not a
+proof that every previously accepted submission will still pass.
