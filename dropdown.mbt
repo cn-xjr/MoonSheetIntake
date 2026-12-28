@@ -165,7 +165,7 @@ fn read_dropdown_range(
     for column in left..<=right {
       let cell = @xlsx.coordinates_to_cell_name(column, row)
       guard !is_formula_cell(sheet, layout.formula_outputs, column, row) &&
-        sheet.get_cell_value_raw(cell) is Some(String(option)) &&
+        read_input_cell(sheet, cell) is Some(String(option)) &&
         !option.is_empty() else {
         raise InvalidTemplate(
           "Expected nonempty literal dropdown text at " +

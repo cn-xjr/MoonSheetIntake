@@ -190,8 +190,45 @@ async fn check_calc() -> Unit {
 }
 
 ///|
+async fn check_cell_text() -> Unit {
+  let verify = ["verify", "--header-row", "1", "--include-rows"]
+  let cr = fixture("xlsxwriter-cr")
+  let accepted = intake(
+    verify + [fixture("openpyxl-max3"), "供应.商", cr],
+    0,
+  )
+  guard @json.parse(accepted.stdout().trim())
+    is {
+      "rows": Array([{ "fields": { "Note": String("a\rb"), .. }, .. }, _, _]),
+      ..
+    } else {
+    fail("A carriage return must count once and survive JSON export")
+  }
+  let rejected = intake(
+    verify + [fixture("openpyxl-exact9"), "供应.商", cr],
+    1,
+  )
+  let report = parse_report(rejected.stdout())
+  assert_eq(finding_codes(report), [("D2", "invalid_value")])
+  assert_false(report.contains("rows"))
+  let literal = intake(
+    verify +
+    [fixture("openpyxl-text"), "供应.商", fixture("xlsxwriter-literal")],
+    0,
+  )
+  guard @json.parse(literal.stdout().trim())
+    is {
+      "rows": Array([_, { "fields": { "Note": String("_x0041_"), .. }, .. }, _]),
+      ..
+    } else {
+    fail("The protected underscore must survive as literal text")
+  }
+}
+
+///|
 async fn main {
   check_excel()
   check_calc()
-  println("Excel and LibreOffice XLSX fixture checks passed")
+  check_cell_text()
+  println("Excel, LibreOffice, openpyxl and XlsxWriter fixture checks passed")
 }

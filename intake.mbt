@@ -212,7 +212,7 @@ fn compile_sheet_template(
         )
       }
       guard !is_formula_cell(worksheet, layout.formula_outputs, column, row) &&
-        worksheet.get_cell_value_raw(cell) is Some(String(label)) &&
+        read_input_cell(worksheet, cell) is Some(String(label)) &&
         !label.trim().is_empty() else {
         raise InvalidTemplate("Expected a literal column header at " + cell)
       }
@@ -370,7 +370,7 @@ fn evaluate_sheet(
   for (cell, label) in template.headers {
     let (column, row) = bounds(cell)
     if is_formula_cell(sheet, layout.formula_outputs, column, row) ||
-      !(sheet.get_cell_value_raw(cell) is Some(String(value)) && value == label) {
+      !(read_input_cell(sheet, cell) is Some(String(value)) && value == label) {
       findings.push({
         sheet: template.sheet,
         cell,
@@ -424,7 +424,7 @@ fn evaluate_sheet(
       ) {
       Err("formula_not_supported")
     } else {
-      rule.check(sheet.get_cell_value_raw(reference))
+      rule.check(read_input_cell(sheet, reference))
     }
     match checked {
       Ok(value) => {

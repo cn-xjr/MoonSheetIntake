@@ -20,7 +20,7 @@ The demo prints its generated workbook directory and JSON results. For the full
 test matrix, see the [GitHub Actions workflow](.github/workflows/ci.yml).
 
 Run `moon run scripts/check_fixtures.mbtx wasm` to test XLSX files from Excel
-and LibreOffice. The fixture notes list sources, licenses, and expected results.
+and LibreOffice, plus openpyxl and XlsxWriter. The fixture notes list sources, licenses, and expected results.
 [XLSX fixture catalog](fixtures/xlsx/README.md)
 
 ## Validate a batch
@@ -241,6 +241,12 @@ and greater-than comparisons, including the inclusive less-than and greater-than
 variants. Between includes both endpoints. Whole rules use signed 32-bit integers,
 and decimal rules compare finite XLSX numbers as binary64 without rounding.
 Thresholds must be literal numbers. Numeric text in a returned cell remains text.
+
+Cell text is decoded once before checking headers, range-backed dropdowns,
+keys and values. Excel's carriage return escape counts as one character.
+A protected underscore preserves a literal such as `_x0041_` in JSON exports.
+This applies to cell text, not formula syntax or policy labels.
+[Excel string escapes](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d34ae755-c53f-4a44-a363-c6dd3ee018a4)
 
 Text length rules use the same comparison operators with nonnegative integer
 thresholds. They apply to stored text without trimming. If counting Unicode

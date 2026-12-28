@@ -21,6 +21,21 @@ operating systems and on native on Linux and macOS.
 
 ## Provenance and licenses
 
+The text regression fixtures use fictional supplier rows on sheet 供应.商.
+The three openpyxl templates have the same columns and differ only in their
+optional note length rule. The two XlsxWriter returns use shared strings.
+
+| Template | Return | Expected result |
+| --- | --- | --- |
+| openpyxl-max3.xlsx | xlsxwriter-cr.xlsx | D2 contains a, carriage return, b. Accept and export three characters. |
+| openpyxl-exact9.xlsx | xlsxwriter-cr.xlsx | Reject D2 and omit rows. The escape in the XML is not nine characters of user input. |
+| openpyxl-text.xlsx | xlsxwriter-literal.xlsx | D3 contains the seven literal characters `_x0041_`. Preserve them in the exported row. |
+
+These five workbooks were generated for this project with
+[openpyxl 3.1.5](https://pypi.org/project/openpyxl/3.1.5/) (MIT) and
+[XlsxWriter 3.2.5](https://pypi.org/project/XlsxWriter/3.2.5/) (BSD-2-Clause).
+The data is distributed under Apache-2.0. Neither tool is needed to run the checks.
+
 The `excel-*.xlsx` files were created for this project in Microsoft Excel
 16.0 (build 20625) using fictional data. Excel saved the native XLSX packages
 with personal workbook properties removed. The truncation was made from that
