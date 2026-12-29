@@ -20,7 +20,10 @@ Use the [Mooncakes library](https://mooncakes.io/docs/cn-xjr/moonsheetintake)
 from an application or run the CLI from a source checkout. The library
 accepts workbook bytes. The CLI handles files and directories.
 
-**Upgrading from 0.1.0** — Recheck stored submissions before importing them. Version 0.1.1 rejects duplicate worksheet coordinates and checks whole quantities against their original decimal spelling. No API or policy migration is required.
+**Upgrading** — Recheck stored submissions before importing them. No API or policy migration is required.
+
+- 0.1.2 tells ISO date cells and unknown cell types apart from text, reads numbers written with XML character references, and rejects cells whose address disagrees with their row number.
+- 0.1.1 rejects duplicate worksheet coordinates and checks whole quantities against their original decimal spelling.
 
 ## Quick start · 快速上手
 
@@ -83,8 +86,10 @@ moon run --target wasm cmd/main -- verify --submission-dir ./inbox --header-row 
 
 The command scans one directory in deterministic filename order. It matches
 `.xlsx` without regard to case and skips hidden entries, Excel lock files and
-the approved template itself. Matching nonregular entries and unreadable
-workbooks produce individual errors. An empty selection exits with status 2.
+the approved template itself. A hidden entry starts with a dot on Linux and
+macOS and has the hidden attribute on Windows. Matching nonregular entries
+and unreadable workbooks produce individual errors. An empty selection exits
+with status 2.
 
 Add `--include-values` to pass accepted data to an import pipeline:
 
@@ -196,8 +201,10 @@ are reported before the batch starts. The workbook policy supports up to
 Add `"fixed":["F1","A3:B12"]` to a sheet in the policy to pin a version
 label or prefilled item IDs. Each address must match the approved value and
 type, even on skipped rows. A missing cell differs from empty text. Text,
-finite numbers and booleans are supported. Merges, formulas and error values
-cannot serve as approved literals. Submitted changes report `fixed_mismatch`
+finite numbers, booleans and ISO date cells (`t="d"`) are supported. A date
+matches only a date with the same stored spelling, never text that looks the
+same. Merges, formulas, error values and unknown cell types cannot serve as
+approved literals. Submitted changes report `fixed_mismatch`
 without disclosing the value. Only cells with input rules enter exports.
 A fixed-only sheet can serve as a version page. Fixed ranges must be disjoint
 and count toward the shared 100,000-cell budget in addition to input rules.
@@ -272,7 +279,7 @@ In an existing module, run only the last two commands.
 moon new --user local --name quote_demo quote_demo
 cd quote_demo
 moon update
-moon add cn-xjr/moonsheetintake@0.1.1
+moon add cn-xjr/moonsheetintake@0.1.2
 ```
 
 Add this import to the root `moon.pkg` and the function below to
@@ -363,6 +370,11 @@ even if their values agree. The reader reports the sheet and address before
 applying any rules. The CLI exits 2 and releases no rows for that workbook.
 In atomic mode a read error blocks the entire batch.
 
+The same applies when a cell is stored under a different row number than its
+address states, for example A2 inside row 8. A row without a number is
+accepted if all its cells share one row. Stored numbers with digit separators
+such as `1_0` are malformed and also make the workbook unreadable.
+
 Approved validation areas, bound headers, and dropdown source ranges must be
 unmerged. In a returned workbook, any merge that touches a validated cell or
 bound header yields a `merged_cell` finding before value checks. Its address
@@ -389,6 +401,11 @@ exponent. For example, `1.0E0` is valid, while `1.0000000000000001` and
 `1E-400` produce `invalid_value` even if a floating-point conversion would
 give 1 or 0. This applies to Excel whole rules and policy-defined whole fields.
 Thresholds must be literal numbers. Numeric text in a returned cell remains text.
+
+Equivalent XML spellings of a stored number, such as `12`, `&#49;&#50;` and
+`&#x31;&#x32;`, give the same value and pass the same exact checks. ISO date
+cells and cells of an unknown type yield `invalid_value` in every input field,
+including text fields.
 
 Cell text is decoded once before checking headers, range-backed dropdowns,
 keys and values. Excel's carriage return escape counts as one character.
