@@ -355,6 +355,12 @@ formula text and cells in array output ranges with a stored master formula.
 Bound headers and dropdown dictionary cells must also be literal.
 Use matching sheet names and layouts for returned files.
 
+Each worksheet must contain at most one cell record per address. Duplicate
+records anywhere in a template or submission make the workbook ambiguous,
+even if their values agree. The reader reports the sheet and address before
+applying any rules. The CLI exits 2 and releases no rows for that workbook.
+In atomic mode a read error blocks the entire batch.
+
 Approved validation areas, bound headers, and dropdown source ranges must be
 unmerged. In a returned workbook, any merge that touches a validated cell or
 bound header yields a `merged_cell` finding before value checks. Its address

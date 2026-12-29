@@ -164,6 +164,7 @@ pub fn inspect_batch(
         let result = inspect_workbook(policy, bytes[:], output=RowsBySheet) catch {
           error => {
             let message = match error {
+              InvalidTemplate(message) => message
               WorkbookLimitExceeded(kind~, limit~, actual~) =>
                 "Workbook exceeds " + kind + " limit (\{actual} > \{limit})"
               UnsupportedWorkbookSelection =>
