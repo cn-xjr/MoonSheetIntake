@@ -5,6 +5,7 @@ priv enum FixedValue {
   Literal(String)
   NumericValue(Double)
   Logical(Bool)
+  DateText(String)
 }
 
 ///|
@@ -31,6 +32,8 @@ fn fixed_value(
     Some(String(text)) => Some(Literal(text))
     Some(Numeric(n)) if !n.is_nan() && !n.is_inf() => Some(NumericValue(n))
     Some(Bool(flag)) => Some(Logical(flag))
+    Some(Error(marked)) if marked.strip_prefix(DATE_MARK) is Some(date) =>
+      Some(DateText(date.to_owned()))
     _ => None
   }
 }

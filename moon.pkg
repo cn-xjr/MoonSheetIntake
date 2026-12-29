@@ -1,13 +1,12 @@
 import {
   "moonbitlang/mbtexcel/xlsx",
+  "moonbitlang/mbtexcel/ooxml",
   "moonbitlang/core/string",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
-}
-
-import {
+  "moonbitlang/core/encoding/utf16",
   "moonbitlang/core/archive/zip",
-} for "wbtest"
+}
 
 options(
   "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
