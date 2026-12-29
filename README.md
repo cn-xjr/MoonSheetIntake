@@ -20,6 +20,8 @@ Use the [Mooncakes library](https://mooncakes.io/docs/cn-xjr/moonsheetintake)
 from an application or run the CLI from a source checkout. The library
 accepts workbook bytes. The CLI handles files and directories.
 
+**Upgrading from 0.1.0** — Recheck stored submissions before importing them. Version 0.1.1 rejects duplicate worksheet coordinates and checks whole quantities against their original decimal spelling. No API or policy migration is required.
+
 ## Quick start · 快速上手
 
 安装 MoonBit 1.0.0-rc3 后，从源码运行下面的演示，无需准备 Excel 文件。演示会生成报价模板和回表，
@@ -270,7 +272,7 @@ In an existing module, run only the last two commands.
 moon new --user local --name quote_demo quote_demo
 cd quote_demo
 moon update
-moon add cn-xjr/moonsheetintake@0.1.0
+moon add cn-xjr/moonsheetintake@0.1.1
 ```
 
 Add this import to the root `moon.pkg` and the function below to
