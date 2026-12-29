@@ -22,6 +22,7 @@ accepts workbook bytes. The CLI handles files and directories.
 
 **Upgrading** — Recheck stored submissions before importing them. No API or policy migration is required.
 
+- 0.1.3 accepts dropdown answers that Excel stores as numbers, dates, times or logical values, ignores the space after a comma in a typed-in list, and reads files that omit row or cell addresses or save whole-column ranges.
 - 0.1.2 tells ISO date cells and unknown cell types apart from text, reads numbers written with XML character references, and rejects cells whose address disagrees with their row number.
 - 0.1.1 rejects duplicate worksheet coordinates and checks whole quantities against their original decimal spelling.
 
@@ -99,7 +100,8 @@ moon run --target wasm cmd/main -- verify --include-values --header-row 1 approv
 
 Each passing JSON line gains a `values` array of `{"cell":"A2","value":"EUR"}`
 entries. Only rule-covered cells are exported, in stable address order. Stored
-numbers are JSON numbers, missing cells are `null`, and text stays text.
+numbers are JSON numbers, missing cells are `null`, and text stays text. A
+dropdown answer is exported as the approved option text.
 Rejected or unreadable submissions have no `values` field. Treat opt-in output
 as submitted data when storing or routing it.
 
@@ -181,6 +183,7 @@ moon run --target wasm cmd/main -- verify --policy policy.json --include-rows ap
 ```
 
 Policy files and the library's policy parser accept up to 65,536 UTF-8 bytes.
+The CLI ignores a leading byte order mark.
 The version must equal 1 and each supplied header row must be an integer
 from 1 through 1,048,576. Both fields are checked exactly in decimal.
 For example, 10e-1 denotes 1, while 1.00000000000000001 fails before any
@@ -279,7 +282,7 @@ In an existing module, run only the last two commands.
 moon new --user local --name quote_demo quote_demo
 cd quote_demo
 moon update
-moon add cn-xjr/moonsheetintake@0.1.2
+moon add cn-xjr/moonsheetintake@0.1.3
 ```
 
 Add this import to the root `moon.pkg` and the function below to
@@ -371,9 +374,11 @@ applying any rules. The CLI exits 2 and releases no rows for that workbook.
 In atomic mode a read error blocks the entire batch.
 
 The same applies when a cell is stored under a different row number than its
-address states, for example A2 inside row 8. A row without a number is
-accepted if all its cells share one row. Stored numbers with digit separators
-such as `1_0` are malformed and also make the workbook unreadable.
+address states, for example A2 inside row 8. XLSX files may omit row numbers
+and cell addresses. Such a row takes the row of its first cell, or follows the
+previous row if that cell has no address either. Such a cell follows the
+previous cell. Stored numbers with digit separators such as `1_0` are malformed
+and also make the workbook unreadable.
 
 Approved validation areas, bound headers, and dropdown source ranges must be
 unmerged. In a returned workbook, any merge that touches a validated cell or
@@ -391,6 +396,23 @@ must refer directly to a sheet-qualified absolute range in the approved
 workbook. External references, calculated or chained names, and blank or
 non-text source cells prevent template compilation. Editing a returned
 workbook's dictionary has no effect on accepted values.
+
+For a list typed into the rule, such as `Yes, No` or `1,2,3`, the spaces after
+a comma are not part of the option. Excel stores many of these answers as
+numbers or logical values instead of text. An answer matches the option with
+the same value if the option is one of the following:
+
+- a decimal or percentage, such as `1`, `01`, `0.5` or `10%`
+- a time or a date starting with the year, such as `9:30`, `2026/1/5` or `2026-01-05`
+- `TRUE` or `FALSE` in any letter case
+
+Exports, unique keys, conditions and references then use the approved option
+text, so 1 and `1` are the same answer. A stored number that fits two different
+options, as in `1,01`, is rejected. The meaning of options such as
+`1/5/2026`, `1-5` or `$5` depends on the locale, and Excel shortens numbers over
+15 digits. Format the input cells of such lists as Text in the approved
+workbook, so that Excel stores the option itself. Lists that refer to a source
+range and policy enumerations accept text cells only.
 
 Numeric rules accept Excel's between, outside-range, equal, unequal, less-than
 and greater-than comparisons, including the inclusive less-than and greater-than
