@@ -154,23 +154,20 @@ async fn check_calc() -> Unit {
       original,
       adjusted,
     ],
-    2,
+    0,
   )
   let lines = output.stdout().trim().split("\n").to_array()
   assert_eq(lines.length(), 2)
-  let rejected = parse_report(lines[0])
-  assert_eq(rejected.get("file"), Some(Json::string(original)))
-  guard rejected.get("error") is Some(String(message)) else {
-    fail("Expected the direct Calc export to report its unsupported selection")
-  }
-  assert_true(message.contains("Select one cell"))
-  assert_false(rejected.contains("values"))
-
+  // A saved whole-row selection has no effect on the data.
+  let direct = parse_report(lines[0])
   let accepted = parse_report(lines[1])
+  assert_eq(direct.get("file"), Some(Json::string(original)))
   assert_eq(accepted.get("file"), Some(Json::string(adjusted)))
+  assert_true(finding_codes(direct).is_empty())
   assert_true(finding_codes(accepted).is_empty())
+  assert_eq(direct.get("values"), accepted.get("values"))
   guard accepted.get("values") is Some(Array(values)) else {
-    fail("Expected values from the corrected Calc workbook")
+    fail("Expected values from the Calc workbook")
   }
   assert_eq(values.length(), 52)
   let by_cell : Map[String, Json] = Map([])

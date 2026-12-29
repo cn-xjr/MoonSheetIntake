@@ -9,7 +9,7 @@ async fn read_policy(
   )
   @intake.compile_policy(
     read_workbook(template)[:],
-    @utf8.decode(bytes[:])[:],
+    @utf8.decode(bytes[:], ignore_bom=true)[:],
     require_rows=include_rows,
   ) catch {
     error =>

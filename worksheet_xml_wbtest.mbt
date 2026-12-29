@@ -329,3 +329,124 @@ test "checks cover prefixes, encodings and markup compatibility" {
     )
   }
 }
+
+///|
+fn sheet_package(data : String, tail : String) -> Bytes raise {
+  let archive = @zip.read_all(@xlsx.write(order_book())[:])
+  let part = "xl/worksheets/sheet1.xml"
+  let xml = "<worksheet xmlns=\"\{spreadsheet_namespaces[0]}\"\{data}</sheetData>\{tail}</worksheet>"
+  ignore(archive.replace(part, @utf8.encode(xml)[:]))
+  @zip.write(archive)
+}
+
+///|
+fn plain_cells(values : Array[String]) -> String {
+  values.map(v => "<c t=\"inlineStr\"><is><t>\{v}</t></is></c>").join("")
+}
+
+///|
+test "missing row and cell addresses follow their neighbours" {
+  let policy = configured(order_book(), order_config(""))
+  let head = plain_cells(["ID", "Qty", "Price", "Mode", "Note"])
+  let row = plain_cells(["001"]) +
+    "<c><v>0</v></c><c><v>2.5</v></c>" +
+    plain_cells(["Pickup"])
+  let expected = stored_rows(policy, @xlsx.write(order_book()))
+  for
+    data in [
+      "><sheetData><row>\{head}</row><row>\{row}</row>",
+      "><sheetData><row spans=\"1:5\">\{head}</row><row ht=\"20\">\{row}</row><row/>",
+      "><sheetData><row r=\"1\">\{head}</row><row r=\"2\">\{row}</row><row spans=\"1:5\"/>",
+      "><sheetData><row spans=\"1:5\">\{head}</row><row spans=\"1:5\"><c r=\"A2\" t=\"inlineStr\"><is><t>001</t></is></c><c r=\"C2\"><v>2.5</v></c>\{plain_cells(["Pickup"])}<c r=\"B2\"><v>0</v></c></row>",
+    ] {
+    assert_eq(stored_rows(policy, sheet_package(data, "")), expected)
+  }
+  // A skipped row number moves the unnumbered rows after it.
+  let moved = sheet_package(
+    "><sheetData><row>\{head}</row><row r=\"3\"/><row>\{row}</row>",
+    "",
+  )
+  assert_true(stored_rows(policy, moved).contains("\"row\":4"))
+  for
+    item in [
+      (
+        "<row>\{plain_cells(["001"])}<c r=\"B5\"><v>0</v></c></row>",
+        "Orders!B5 is stored in row 2",
+      ),
+      (
+        "<row><c r=\"B2\"><v>0</v></c><c r=\"A2\"/><c><v>1</v></c></row>", "Duplicate cell Orders!B2",
+      ),
+    ] {
+    let bytes = sheet_package("><sheetData><row>\{head}</row>\{item.0}", "")
+    try {
+      ignore(inspect_workbook(policy, bytes[:]))
+      fail("Expected an address conflict")
+    } catch {
+      InvalidTemplate(message) =>
+        assert_true(message.contains(item.1), msg=message)
+      error => raise error
+    }
+  }
+}
+
+///|
+test "whole column and row ranges outside the data do not block intake" {
+  let policy = configured(order_book(), order_config(""))
+  let head = plain_cells(["ID", "Qty", "Price", "Mode", "Note"])
+  let row = plain_cells(["001"]) +
+    "<c><v>0</v></c><c><v>2.5</v></c>" +
+    plain_cells(["Pickup"])
+  let data = "<sheetData><row>\{head}</row><row>\{row}</row>"
+  let expected = stored_rows(policy, @xlsx.write(order_book()))
+  for reference in ["B:B", "2:2", "$B:$D", "1:1048576", "A1:B2 C:C 7:9"] {
+    let rule = "<cfRule type=\"expression\" priority=\"1\"><formula>1=1</formula></cfRule>"
+    for
+      parts in [
+        (
+          "><sheetViews><sheetView workbookViewId=\"0\"><selection sqref=\"\{reference}\"/></sheetView></sheetViews>",
+          "",
+        ),
+        (
+          ">",
+          "<conditionalFormatting sqref=\"\{reference}\">\{rule}</conditionalFormatting>",
+        ),
+        (
+          ">",
+          "<dataValidations count=\"1\"><dataValidation type=\"whole\" sqref=\"\{reference}\"><formula1>1</formula1><formula2>9</formula2></dataValidation></dataValidations>",
+        ),
+        (
+          ">",
+          "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:cfRule type=\"expression\" priority=\"1\" id=\"{00000000-0000-0000-0000-000000000001}\"><xm:f>1=1</xm:f></x14:cfRule><xm:sqref>\{reference}</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>",
+        ),
+      ] {
+      let bytes = sheet_package(parts.0 + data, parts.1)
+      assert_eq(stored_rows(policy, bytes), expected)
+    }
+  }
+  let filtered = sheet_package(">" + data, "<autoFilter ref=\"A:E\"/>")
+  assert_eq(stored_rows(policy, filtered), expected)
+  // A merge still counts as one, and other references stay invalid.
+  let merged = sheet_package(
+    ">" + data,
+    "<mergeCells count=\"1\"><mergeCell ref=\"A:B\"/></mergeCells>",
+  )
+  guard inspect_workbook(policy, merged[:])
+    is WorkbookRejected([{ code: "merged_cell", .. }, ..]) else {
+    fail("Expected a merged column")
+  }
+  assert_eq(["B:7", "B:", ":B", "B", "B2:C3", "A:B:C"].map(full_reference), [
+    "B:7", "B:", ":B", "B", "B2:C3", "A:B:C",
+  ])
+}
+
+///|
+test "read errors name the cause" {
+  for
+    item in [
+      ("<c><v>0</v></c", "invalid XML"),
+      ("<c t=\"s\"><v>900</v></c>", "unknown shared string 900"),
+      ("<c s=\"900\"><v>1</v></c>", "unknown cell style 900"),
+    ] {
+    stored_error(sheet_package("><sheetData><row>\{item.0}</row>", ""), item.1)
+  }
+}

@@ -23,7 +23,11 @@ async fn main {
     #|"references":[{"sheet":"Catalog","fields":["ID"],"target":["Code"]}]},
     #|{"sheet":"Catalog","header_row":1,"fields":[{"range":"A2:A3","type":"text"}]}]}
   @fs.write_file(config, rules)
-  @fs.write_file(next, rules.replace(old="\"min\":1", new="\"min\":2"))
+  // Some editors start a UTF-8 file with a byte order mark.
+  @fs.write_file(
+    next,
+    "\u{FEFF}" + rules.replace(old="\"min\":1", new="\"min\":2"),
+  )
   let book = @xlsx.Workbook::new()
   let orders = book.add_sheet("Orders")
   orders.set_cell("A1", "ID")

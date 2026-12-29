@@ -16,7 +16,7 @@ operating systems and on native on Linux and macOS.
 | `excel-shared-formula.xlsx` | Excel stores 249 formulas at B2:B250. B4 is a shared follower with a cached value and no formula text of its own. | Reports a formula finding at every formula cell, including B4, and exports no rows. |
 | `truncated-quote.xlsx` | First 128 bytes of the accepted Excel quote. | Emits an error and continues the batch. |
 | `excel-calc-policy.xlsx` | Independently authored Excel policy for sheet `Munka1`. B1:B26 requires integers 1–26 and C1:C26 allows text `___` or `N/A`. | Applies both rules to a Calc submission regardless of the submission's own metadata. |
-| `calc-returned.xlsx` | LibreOffice Calc regression workbook, with its original whole-row selection `27:27` and author field cleared. | Reports an unsupported selection with a recovery instruction. Exports no data. |
+| `calc-returned.xlsx` | LibreOffice Calc regression workbook, with its original whole-row selection `27:27` and author field cleared. | Exports the same 52 values as the single-cell copy. The saved selection has no effect. |
 | `calc-single-cell-selection.xlsx` | Same Calc workbook with the selection's `sqref` changed from `27:27` to `A27`. | All 52 governed numeric and shared-string values are exported. |
 
 ## Provenance and licenses

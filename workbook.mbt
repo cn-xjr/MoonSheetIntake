@@ -27,7 +27,7 @@ fn read_checked_package(
 }
 
 ///|
-// Report a problem that normalize_worksheet found in the stored XML.
+// Report a problem that normalize_part found in the stored XML.
 fn check_stored_cell(sheet : @xlsx.Worksheet, cell : @xlsx.Cell) -> Unit raise {
   let row = cell.value.strip_prefix(ROW_MARK)
   guard row is Some(_) || cell.value == VALUE_MARK else { return }
@@ -50,6 +50,22 @@ fn check_stored_cell(sheet : @xlsx.Worksheet, cell : @xlsx.Cell) -> Unit raise {
 }
 
 ///|
+// The reader's own messages carry only a type name.
+fn reader_problem(error : Error) -> String? {
+  match error {
+    @xlsx.InvalidXml(msg~) => Some("invalid XML, " + msg)
+    @xlsx.MissingPart(path~) => Some("missing part " + path)
+    @xlsx.InvalidSharedString(index~) =>
+      Some("unknown shared string " + index.to_string())
+    @xlsx.InvalidStyleId(index~) =>
+      Some("unknown cell style " + index.to_string())
+    @xlsx.InvalidCellRef(value~) => Some("invalid cell address " + value)
+    @xlsx.EncryptedPackage => Some("it is encrypted")
+    _ => None
+  }
+}
+
+///|
 fn read_intake_workbook(bytes : BytesView) -> @xlsx.Workbook raise {
   let limits = @xlsx.ReadLimits::with_values(
     max_package_bytes=MAX_WORKBOOK_BYTES,
@@ -66,7 +82,10 @@ fn read_intake_workbook(bytes : BytesView) -> @xlsx.Workbook raise {
       raise UnsupportedWorkbookSelection
     @xlsx.ResourceLimitExceeded(kind~, limit~, actual~) =>
       raise WorkbookLimitExceeded(kind~, limit~, actual~)
-    error => raise error
+    error => {
+      guard reader_problem(error) is Some(problem) else { raise error }
+      raise InvalidTemplate("Cannot read the workbook: " + problem)
+    }
   }
   // The worksheet keeps all records, but address lookups only see one.
   // Check canonical references before any template or input lookup.

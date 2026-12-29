@@ -2,9 +2,10 @@
 // mbtexcel 0.4.0 loses some facts while it builds its worksheet model. Dates
 // and unknown cell types turn into text, the row number around a cell is never
 // compared with the cell address, numbers are parsed before their character
-// references are decoded, and 1_0 is read as 10. This pass reads the stored XML
-// first and rewrites only the affected spans, so validation sees what the file
-// really contains.
+// references are decoded, and 1_0 is read as 10. It also requires the optional
+// row and cell addresses and rejects whole columns or rows such as B:B. This
+// pass reads the stored XML first and rewrites only the affected spans, so
+// validation sees what the file really contains.
 //
 // CellValue has no date or unknown type. Both travel as an error cell whose
 // text starts with one of these marks. Real error cells are marked as well, so
@@ -128,6 +129,67 @@ fn plain_attribute(
 }
 
 ///|
+// Spell out whole columns and rows. B:B becomes B1:B1048576.
+fn full_reference(reference : String) -> String {
+  guard reference.split(":").map(s => s.to_owned()).to_array() is [first, last] else {
+    return reference
+  }
+  let left = first.strip_prefix("$").unwrap_or(first[:])
+  let right = last.strip_prefix("$").unwrap_or(last[:])
+  let columns = (s : StringView) => {
+    !s.is_empty() &&
+    s.iter().all(c => ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z'))
+  }
+  let rows = (s : StringView) => {
+    !s.is_empty() && s.iter().all(c => '0' <= c && c <= '9')
+  }
+  if columns(left) && columns(right) {
+    left.to_owned() + "1:" + right.to_owned() + "1048576"
+  } else if rows(left) && rows(right) {
+    "A" + left.to_owned() + ":XFD" + right.to_owned()
+  } else {
+    reference
+  }
+}
+
+///|
+fn full_references(list : String) -> String {
+  list.split(" ").map(s => full_reference(s.to_owned())).to_array().join(" ")
+}
+
+///|
+// Selections, filters, formats and rules name their ranges in these places.
+fn expand_references(
+  xml : String,
+  scanner : @ooxml.XmlStartTagScanner,
+  edits : Array[XmlEdit],
+) -> Unit raise {
+  for name in ["sqref", "ref"] {
+    guard scanner.attribute_view("", name) is Some(raw) && raw.contains(":") else {
+      continue
+    }
+    let value = @ooxml.decode_xml_attribute(raw)
+    let full = full_references(value)
+    if full != value {
+      let start = raw.start_offset()
+      let text = @ooxml.escape_xml_attr(full)
+      edits.push({ start, end: start + raw.length(), text, })
+    }
+  }
+  let name = scanner.local_name()
+  guard name == "sqref" else { return }
+  let start = open_tag_end(xml, name.start_offset() + name.length()) + 1
+  guard xml[start - 2] != '/' &&
+    character_data(xml, start) is Some((end, value)) else {
+    return
+  }
+  let full = full_references(value)
+  if full != value {
+    edits.push({ start, end, text: @ooxml.escape_xml_text(full), })
+  }
+}
+
+///|
 // A worksheet that cannot be trusted is replaced by one marked cell. The error
 // is raised after reading, when the sheet name is known.
 fn broken_worksheet(
@@ -146,10 +208,34 @@ fn broken_worksheet(
 }
 
 ///|
+// The reader compares the date system flag without decoding references. A
+// missed flag would shift every date by four years.
+fn normalize_workbook(
+  source : String,
+  scanner : @ooxml.XmlStartTagScanner,
+) -> String? raise {
+  let edits : Array[XmlEdit] = []
+  while scanner.next() {
+    if scanner.depth() == 2 && scanner.local_name() == "workbookPr" {
+      ignore(plain_attribute(scanner, "date1904", edits))
+    }
+  }
+  if edits.is_empty() {
+    None
+  } else {
+    Some(apply_edits(source, edits))
+  }
+}
+
+///|
 // Return the rewritten part, or None when the reader can take it unchanged.
-fn normalize_worksheet(source : String) -> String? raise {
+fn normalize_part(source : String) -> String? raise {
   let root = @ooxml.XmlStartTagScanner::new(source)
-  guard root.next() && root.local_name() == "worksheet" else { return None }
+  guard root.next() else { return None }
+  if root.local_name() == "workbook" {
+    return normalize_workbook(source, root)
+  }
+  guard root.local_name() == "worksheet" else { return None }
   let dialect = root.namespace_uri().to_owned()
   // Use the same markup compatibility view as the reader.
   let xml = @ooxml.project_xml_markup_compatibility(
@@ -166,6 +252,12 @@ fn normalize_worksheet(source : String) -> String? raise {
   let mut in_cell = false
   let mut row : Int32? = None
   let mut column = 0
+  // A row without a number follows the previous one unless its cells say more.
+  let mut last_row = 0
+  let mut unnumbered : Int32? = None
+  let number_row = (at : Int32, number : Int32) => {
+    edits.push({ start: at, end: at, text: " r=\"\{number}\"", })
+  }
   let mut kind = "n"
   let mut kind_start = 0
   let mut kind_end = 0
@@ -177,12 +269,26 @@ fn normalize_worksheet(source : String) -> String? raise {
         in_data = own && name == "sheetData"
         in_row = false
         in_cell = false
+        if !in_data {
+          expand_references(xml, scanner, edits)
+        }
       }
       3 => {
         in_row = in_data && own && name == "row"
         in_cell = false
+        guard in_row else {
+          if !in_data {
+            expand_references(xml, scanner, edits)
+          }
+          continue
+        }
+        if unnumbered is Some(at) {
+          last_row += 1
+          number_row(at, last_row)
+        }
         row = None
-        guard in_row else { continue }
+        column = 0
+        unnumbered = Some(name.start_offset() + name.length())
         if has_references {
           ignore(plain_attribute(scanner, "s", edits))
         }
@@ -191,15 +297,31 @@ fn normalize_worksheet(source : String) -> String? raise {
             _ => raise InvalidTemplate("Invalid worksheet row number " + text)
           }
           row = Some(number)
+          last_row = number
+          unnumbered = None
         }
       }
       4 => {
         in_cell = in_row && own && name == "c"
-        guard in_cell else { continue }
+        guard in_cell else {
+          if !in_data {
+            expand_references(xml, scanner, edits)
+          }
+          continue
+        }
         if has_references {
           ignore(plain_attribute(scanner, "s", edits))
         }
-        if plain_attribute(scanner, "r", edits) is Some(cell) {
+        let address = plain_attribute(scanner, "r", edits)
+        if unnumbered is Some(at) {
+          last_row = match address {
+            Some(cell) => bounds(cell).1
+            None => last_row + 1
+          }
+          number_row(at, last_row)
+          unnumbered = None
+        }
+        if address is Some(cell) {
           let position = bounds(cell)
           column = position.0
           if row is Some(outer) && outer != position.1 {
@@ -208,6 +330,13 @@ fn normalize_worksheet(source : String) -> String? raise {
           }
           // Without a row number, all cells of the row must still agree.
           row = Some(position.1)
+        } else {
+          // A cell without an address follows the previous cell.
+          column += 1
+          row = Some(last_row)
+          let at = name.start_offset() + name.length()
+          let cell = @xlsx.coordinates_to_cell_name(column, last_row)
+          edits.push({ start: at, end: at, text: " r=\"\{cell}\"", })
         }
         kind = "n"
         guard scanner.attribute_view("", "t") is Some(raw) else { continue }
@@ -226,6 +355,10 @@ fn normalize_worksheet(source : String) -> String? raise {
         }
       }
       5 => {
+        if !in_data {
+          expand_references(xml, scanner, edits)
+          continue
+        }
         guard in_cell && own && name == "v" else { continue }
         let start = open_tag_end(xml, name.start_offset() + name.length()) + 1
         if xml[start - 2] == '/' {
@@ -254,8 +387,11 @@ fn normalize_worksheet(source : String) -> String? raise {
           _ => edits.push({ start, end: start, text: UNKNOWN_MARK, })
         }
       }
-      _ => ()
+      _ => if !in_data { expand_references(xml, scanner, edits) }
     }
+  }
+  if unnumbered is Some(at) {
+    number_row(at, last_row + 1)
   }
   if edits.is_empty() {
     None
@@ -308,15 +444,15 @@ fn encode_part(text : String, encoding : PartEncoding) -> Bytes {
 }
 
 ///|
-// Every part with a worksheet root is checked. The reader accepts no other
-// part as a worksheet, so package relationships need not be resolved here.
+// Every part with a worksheet or workbook root is checked. The reader accepts
+// no other part in these roles, so package relationships need not be resolved.
 fn normalize_archive(archive : @zip.Archive) -> Unit raise {
   let changed : Array[(String, Bytes)] = []
   for entry in archive.entries() {
     guard decode_part(entry.data()) is Some((source, encoding)) else {
       continue
     }
-    let text = normalize_worksheet(source) catch {
+    let text = normalize_part(source) catch {
       // The reader runs the same scanner over the same text and reports it.
       @ooxml.ParseXmlError::InvalidXml(..) => None
       error => raise error
