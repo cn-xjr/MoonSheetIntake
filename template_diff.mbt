@@ -25,13 +25,22 @@ fn option_set(options : Array[String]) -> Map[String, Unit] {
 }
 
 ///|
+// A typed-in list also accepts the stored form of a numeric or logical option.
+fn Constraint::allows_options(self : Constraint, other : Constraint) -> Bool {
+  guard self is Options(outer, outer_stored) &&
+    other is Options(inner, inner_stored) else {
+    return false
+  }
+  let allowed = option_set(outer)
+  inner.all(option => allowed.contains(option)) &&
+  (inner_stored.is_empty() || !outer_stored.is_empty())
+}
+
+///|
 fn Constraint::same_policy(self : Constraint, other : Constraint) -> Bool {
   match (self, other) {
-    (Options(a), Options(b)) => {
-      let left = option_set(a)
-      let right = option_set(b)
-      left.length() == right.length() && left.keys().all(s => right.contains(s))
-    }
+    (Options(_, _), Options(_, _)) =>
+      self.allows_options(other) && other.allows_options(self)
     (Number(a_whole, a), Number(b_whole, b)) => a_whole == b_whole && a == b
     (TextLength(a), TextLength(b)) => a == b
     _ => false

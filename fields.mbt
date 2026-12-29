@@ -112,7 +112,7 @@ fn external_constraint(
       seen[text] = ()
       values.push(text)
     }
-    return Options(values)
+    return Options(values, [])
   }
   if kind == "text" {
     TextLength(rule)

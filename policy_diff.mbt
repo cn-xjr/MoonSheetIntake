@@ -47,14 +47,8 @@ fn inside(inner : (Double?, Double?), outer : (Double?, Double?)) -> Bool {
 ///|
 fn constraint_impact(old : Constraint, next : Constraint) -> String {
   match (old, next) {
-    (Options(a), Options(b)) => {
-      let x = option_set(a)
-      let y = option_set(b)
-      direction(
-        y.keys().all(k => x.contains(k)),
-        x.keys().all(k => y.contains(k)),
-      )
-    }
+    (Options(_, _), Options(_, _)) =>
+      direction(old.allows_options(next), next.allows_options(old))
     (Number(x, _), Number(y, _)) if x != y => "incompatible"
     (Number(_, a), Number(_, b)) | (TextLength(a), TextLength(b)) => {
       guard closed_interval(a) is Some(x) && closed_interval(b) is Some(y) else {

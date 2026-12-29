@@ -55,7 +55,7 @@ fn NumericRule::operands(self : NumericRule) -> (String, Array[Json]) {
 ///|
 fn RuleRegion::summarize(self : RuleRegion) -> RuleSummary {
   let (kind, operator, operands) = match self.constraint {
-    Options(options) => ("list", "oneOf", options.map(Json::string))
+    Options(options, _) => ("list", "oneOf", options.map(Json::string))
     Number(whole, rule) => {
       let (op, operands) = rule.operands()
       (if whole { "whole" } else { "decimal" }, op, operands)

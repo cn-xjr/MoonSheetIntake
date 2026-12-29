@@ -7,7 +7,8 @@ pub(all) suberror IntakeError {
 
 ///|
 priv enum Constraint {
-  Options(Array[String])
+  // Accepted text, then the stored forms of answers to a typed-in list.
+  Options(Array[String], Array[StoredOption])
   Number(Bool, NumericRule)
   TextLength(NumericRule)
 }
@@ -51,15 +52,16 @@ fn compile_constraint(
       guard rule.formula2.is_empty() else {
         raise InvalidTemplate("Unexpected second list operand at " + rule.sqref)
       }
-      Options(
-        dropdown_options(
-          workbook,
-          worksheet,
-          rule.formula1,
-          rule.sqref,
-          layout_cache,
-        ),
+      let options = dropdown_options(
+        workbook,
+        worksheet,
+        rule.formula1,
+        rule.sqref,
+        layout_cache,
       )
+      // Excel compares answers with a source range as text.
+      let typed_in = rule.formula1.has_prefix("\"")
+      Options(options, if typed_in { stored_options(options) } else { [] })
     }
     ("whole" | "decimal", _) => {
       let whole = rule.validation_type == "whole"
@@ -237,7 +239,7 @@ fn compile_sheet_template(
 ///|
 fn Constraint::expected(self : Constraint) -> String {
   match self {
-    Options(options) => Json::array(options.map(Json::string)).stringify()
+    Options(options, _) => Json::array(options.map(Json::string)).stringify()
     Number(whole, rule) =>
       rule.describe(if whole { "integer" } else { "number" }, whole)
     TextLength(rule) => rule.describe("text length", true)
@@ -248,6 +250,7 @@ fn Constraint::expected(self : Constraint) -> String {
 fn Rule::check(
   self : Rule,
   cell : @xlsx.CellValue?,
+  date_shift : Double,
 ) -> Result[AcceptedValue, String] {
   match cell {
     None | Some(String("")) =>
@@ -256,8 +259,12 @@ fn Rule::check(
       } else {
         Err("required")
       }
-    Some(String(text)) if self.constraint is Options(options) &&
+    Some(String(text)) if self.constraint is Options(options, _) &&
       options.contains(text) => Ok(Text(text))
+    // Report the approved spelling, so keys, conditions and exports see one
+    // value however the answer is stored.
+    Some(answer) if self.constraint is Options(_, stored) &&
+      stored_answer(stored, answer, date_shift) is Some(text) => Ok(Text(text))
     Some(String(text)) if self.constraint is TextLength(rule) => {
       let mut scalars = 0
       for _ in text.iter() {
@@ -420,6 +427,11 @@ fn evaluate_sheet(
       ]
     }
   }
+  let date_shift = if workbook.get_workbook_props().date_1904 is Some(true) {
+    1462.0
+  } else {
+    0.0
+  }
   let key_parts : Map[Int32, Array[KeyPart]] = Map([])
   for rule in template.rules {
     if skip_empty_rows && !entered_rows.contains(rule.row) {
@@ -434,7 +446,7 @@ fn evaluate_sheet(
       ) {
       Err("formula_not_supported")
     } else {
-      rule.check_cell(sheet)
+      rule.check_cell(sheet, date_shift)
     }
     match checked {
       Ok(value) => {

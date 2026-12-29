@@ -70,7 +70,7 @@ test "added sheets and uncertain changes are not silently treated as compatible"
     "review",
   )
   assert_eq(
-    constraint_impact(Options(["a", "b"]), Options(["b", "c"])),
+    constraint_impact(Options(["a", "b"], []), Options(["b", "c"], [])),
     "review",
   )
 }

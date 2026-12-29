@@ -72,6 +72,7 @@ fn exact_decimal_i32(token : String) -> Int32? {
 fn Rule::check_cell(
   self : Rule,
   sheet : @xlsx.Worksheet,
+  date_shift : Double,
 ) -> Result[AcceptedValue, String] raise {
   let value = read_input_cell(sheet, self.reference)
   if self.constraint is Number(true, _) && value is Some(Numeric(_)) {
@@ -79,7 +80,7 @@ fn Rule::check_cell(
       exact_decimal_i32(raw) is Some(n) else {
       return Err("invalid_value")
     }
-    return self.check(Some(Numeric(n.to_double())))
+    return self.check(Some(Numeric(n.to_double())), date_shift)
   }
-  self.check(value)
+  self.check(value, date_shift)
 }

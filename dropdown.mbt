@@ -1,4 +1,158 @@
 ///|
+priv enum StoredValue {
+  StoredNumber(Double)
+  // Days in the default date system, which starts in 1900.
+  StoredDate(Double)
+  StoredLogical(Bool)
+}
+
+///|
+// Excel converts an answer such as 2, 10%, 9:30 or TRUE while it is entered.
+// The cell then holds a number or a logical value instead of the option text.
+priv struct StoredOption {
+  text : String
+  value : StoredValue
+}
+
+///|
+fn stored_options(options : Array[String]) -> Array[StoredOption] {
+  let result : Array[StoredOption] = []
+  for text in options {
+    if stored_value(text) is Some(value) {
+      result.push({ text, value, })
+    }
+  }
+  result
+}
+
+///|
+// Only spellings with one meaning in every locale are converted. Others, such
+// as 1/5/2026 or $5, still match cells that store the option as text.
+fn stored_value(text : String) -> StoredValue? {
+  match text.to_upper() {
+    "TRUE" => return Some(StoredLogical(true))
+    "FALSE" => return Some(StoredLogical(false))
+    _ => ()
+  }
+  if number_parts(text, ":") is Some([hour, minute, .. rest]) &&
+    rest.length() <= 1 {
+    let second = rest.get(0).unwrap_or(0)
+    guard hour < 24 && minute < 60 && second < 60 else { return None }
+    let seconds = hour * 3600 + minute * 60 + second
+    return Some(StoredNumber(seconds.to_double() / 86400.0))
+  }
+  for separator in ["-", "/"] {
+    if text.find(separator) is Some(4) &&
+      number_parts(text, separator) is Some([year, month, day]) {
+      return date_serial(year, month, day).map(n => StoredDate(n.to_double()))
+    }
+  }
+  plain_number(text).map(n => StoredNumber(n))
+}
+
+///|
+fn number_parts(text : String, separator : String) -> Array[Int32]? {
+  let parts : Array[Int32] = []
+  for part in text.split(separator) {
+    guard part.length() >= 1 &&
+      part.length() <= 4 &&
+      part.iter().all(c => '0' <= c && c <= '9') else {
+      return None
+    }
+    parts.push(@string.parse_int(part, radix=10) catch { _ => return None })
+  }
+  Some(parts)
+}
+
+///|
+// The two date systems only share calendar days from 1904 onwards.
+fn date_serial(year : Int32, month : Int32, day : Int32) -> Int32? {
+  let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+  let days_in = (m : Int32) => {
+    match m {
+      2 if leap => 29
+      2 => 28
+      4 | 6 | 9 | 11 => 30
+      _ => 31
+    }
+  }
+  guard year >= 1904 &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= days_in(month) else {
+    return None
+  }
+  let past = year - 1
+  let mut days = past * 365 + past / 4 - past / 100 + past / 400 + day
+  for m in 1..<month {
+    days += days_in(m)
+  }
+  // Day 0 is 1899-12-30.
+  Some(days - 693594)
+}
+
+///|
+fn plain_number(text : String) -> Double? {
+  let percent = text.has_suffix("%")
+  let body = if percent { text[:text.length() - 1] } else { text[:] }
+  let mut significant = 0
+  let mut exponent = false
+  for c in body {
+    match c {
+      '0'..<='9' =>
+        if !exponent && (significant > 0 || c != '0') {
+          significant += 1
+        }
+      'e' | 'E' if !percent => exponent = true
+      '+' | '-' | '.' => ()
+      _ => return None
+    }
+  }
+  // Excel keeps 15 digits, so a longer number no longer identifies its option.
+  guard significant <= 15 else { return None }
+  let decimal = if percent { body.to_owned() + "e-2" } else { text }
+  let value = @string.parse_double(decimal) catch { _ => return None }
+  guard !value.is_nan() && !value.is_inf() else { return None }
+  Some(value)
+}
+
+///|
+// date_shift is 1462 when the submitted workbook counts days from 1904.
+fn StoredOption::matches(
+  self : StoredOption,
+  cell : @xlsx.CellValue,
+  date_shift : Double,
+) -> Bool {
+  match (self.value, cell) {
+    (StoredNumber(option), Numeric(answer)) => option == answer
+    (StoredDate(option), Numeric(answer)) => option == answer + date_shift
+    (StoredLogical(option), Bool(answer)) => option == answer
+    _ => false
+  }
+}
+
+///|
+// Find the approved spelling of a stored answer. A number cannot tell options
+// such as 1 and 01 apart, so it then matches neither.
+fn stored_answer(
+  options : Array[StoredOption],
+  cell : @xlsx.CellValue,
+  date_shift : Double,
+) -> String? {
+  let mut found : String? = None
+  for option in options {
+    if option.matches(cell, date_shift) {
+      if found is Some(text) && text != option.text {
+        return None
+      }
+      found = Some(option.text)
+    }
+  }
+  found
+}
+
+///|
 fn dropdown_coordinate(
   cell : StringView,
   location : String,
@@ -34,7 +188,14 @@ fn dropdown_options(
     guard !body.contains("\"") else {
       raise InvalidTemplate("Unsupported quoted dropdown at " + location)
     }
-    let options = body.split(",").map(s => s.to_owned()).to_array()
+    // Excel drops the spaces after a comma. A blank choice stays as written.
+    let options = body
+      .split(",")
+      .map(s => {
+        let text = s.trim_start(chars=" ")
+        (if text.is_empty() { s } else { text }).to_owned()
+      })
+      .to_array()
     guard options.all(s => !s.is_empty()) else {
       raise InvalidTemplate("Empty dropdown option at " + location)
     }
