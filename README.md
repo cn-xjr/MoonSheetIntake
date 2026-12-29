@@ -382,6 +382,10 @@ Numeric rules accept Excel's between, outside-range, equal, unequal, less-than
 and greater-than comparisons, including the inclusive less-than and greater-than
 variants. Between includes both endpoints. Whole rules use signed 32-bit integers,
 and decimal rules compare finite XLSX numbers as binary64 without rounding.
+Whole rules check the original decimal digits, including a scientific
+exponent. For example, `1.0E0` is valid, while `1.0000000000000001` and
+`1E-400` produce `invalid_value` even if a floating-point conversion would
+give 1 or 0. This applies to Excel whole rules and policy-defined whole fields.
 Thresholds must be literal numbers. Numeric text in a returned cell remains text.
 
 Cell text is decoded once before checking headers, range-backed dropdowns,

@@ -434,7 +434,7 @@ fn evaluate_sheet(
       ) {
       Err("formula_not_supported")
     } else {
-      rule.check(read_input_cell(sheet, reference))
+      rule.check_cell(sheet)
     }
     match checked {
       Ok(value) => {

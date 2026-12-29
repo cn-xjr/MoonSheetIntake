@@ -34,38 +34,7 @@ fn policy_integer(value : Json) -> Int32? {
 // Binary64 alone would turn 1.00000000000000001 into 1.
 fn exact_i32(value : Json) -> Int32? {
   guard value is Number(_, repr=Some(token)) else { return None }
-  let negative = token.has_prefix("-")
-  let raw = if negative { token[1:].to_owned() } else { token }
-  let end = raw.find_by(c => c == 'e' || c == 'E').unwrap_or(raw.length())
-  let exponent = if end == raw.length() {
-    0
-  } else {
-    @string.parse_int(raw[end + 1:], radix=10) catch {
-      _ => return None
-    }
-  }
-  // No mantissa within the policy byte limit can offset a larger exponent.
-  guard exponent >= -65_536 && exponent <= 65_536 else { return None }
-  let mantissa = raw[:end]
-  let fraction = match mantissa.find(".") {
-    Some(dot) => end - dot - 1
-    None => 0
-  }
-  let digits = mantissa.replace(old=".", new="").trim_start(chars="0")
-  if digits.is_empty() {
-    return Some(0)
-  }
-  let significant = digits.trim_end(chars="0")
-  let shift = exponent - fraction + (digits.length() - significant.length())
-  guard !significant.is_empty() &&
-    shift >= 0 &&
-    significant.length() + shift <= 10 else {
-    return None
-  }
-  let signed = (if negative { "-" } else { "" }) +
-    significant.to_owned() +
-    "0".repeat(shift)
-  Some(@string.parse_int(signed, radix=10) catch { _ => return None })
+  exact_decimal_i32(token)
 }
 
 ///|
